@@ -214,3 +214,10 @@ Added standard Android [AppWidgetHost](https://developer.android.com/develop/ui/
 Native emulator instrumentation used a synthetic external provider and real configuration activity to verify binding/configuration, live rendered RemoteViews, saved restore, resizing, cancellation and ID deletion. Clock tests verified hide/restore, horizontal alignment and placement below widgets. Home preserves native widget touch streams rather than converting their swipes to app search. Clock/date layout is persisted and resettable.
 
 Navigation gesture regression tests also passed. Signed version 1.22 was installed on the physical Xiaomi phone and versionCode 27 verified; its wallpaper engine remained connected. Minimal Widgets was confirmed installed, but no widget binding permission or private widget configuration was changed on the phone.
+
+
+### Pin-widget binding correction, 1.22.1
+
+Physical diagnosis found an Arlecchino-owned widget ID with no attached provider. Version 1.22 called PinItemRequest.accept with an allocated but unbound ID. Pin requests now use the same provider/profile binding and Android consent flow as picker additions, then validate the attached provider before accepting and saving. They do not launch a second configuration screen for the already-configured pin request. Failed or expired requests release their pending IDs. Legacy unattached placeholders offer explicit re-selection because the old code did not persist their provider identity.
+
+The native fixture now issues a real external requestPinAppWidget call, confirms through the launcher's dialog and checks that the saved ID has the matching provider and remains a native host view after redraw. Earlier widget tests only exercised picker binding and did not cover this path.

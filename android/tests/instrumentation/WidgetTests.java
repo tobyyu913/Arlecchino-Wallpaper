@@ -35,6 +35,18 @@ public final class WidgetTests extends Instrumentation {
       widgets.remove(id);check(widgets.ids().isEmpty()&&widgets.container.getChildCount()==0,"Widget removal failed");check(widgets.manager.getAppWidgetInfo(id)==null,"Removed host id not released");
       prefs.edit().remove("homeClock").remove("clockBelowWidgets").remove("clockAlign").remove("homeTopSpace").apply();activity.applyHomeLayout();
     });
-    result.putString("stream","PASS: native provider binding/configuration, live RemoteViews, persisted restore, resize, cancel/delete lifecycle, clock remove/restore/alignment/order\n");finish(Activity.RESULT_OK,result);
+    ActivityMonitor pinHomes=addMonitor(HomeActivity.class.getName(),null,false);
+    runOnMainSync(()->activity.startActivity(new Intent("PIN_FIXTURE").setComponent(new ComponentName("com.tobyyu.arlecchinowallpaper.tests",FixtureWidgetSetup.class.getName()))));
+    Activity pinHome=waitForMonitorWithTimeout(pinHomes,3000);removeMonitor(pinHomes);
+    if(pinHome!=null){activity=(HomeActivity)pinHome;widgets=(HomeWidgets)field("homeWidgets");}
+    long pinEnd=SystemClock.uptimeMillis()+5000;boolean showing=false;
+    while(SystemClock.uptimeMillis()<pinEnd){java.util.concurrent.atomic.AtomicBoolean found=new java.util.concurrent.atomic.AtomicBoolean();runOnMainSync(()->found.set(widgets.pinDialog!=null&&widgets.pinDialog.isShowing()));if(found.get()){showing=true;break;}SystemClock.sleep(40);}
+    check(showing,"Real provider pin request did not reach launcher");
+    runOnMainSync(()->widgets.pinDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick());waitForIdleSync();
+    check(widgets.ids().size()==1,"Pinned widget not saved");int pinned=widgets.ids().get(0);
+    check(widgets.manager.getAppWidgetInfo(pinned)!=null,"Pin saved unbound widget ID");
+    check(widgets.manager.getAppWidgetInfo(pinned).provider.equals(selected.provider),"Pinned provider mismatch");
+    runOnMainSync(()->{check(widgets.container.getChildAt(0) instanceof AppWidgetHostView,"Pinned widget rendered unavailable placeholder");widgets.render();check(widgets.container.getChildAt(0) instanceof AppWidgetHostView,"Pinned provider disappeared on redraw");widgets.remove(pinned);});
+    result.putString("stream","PASS: real provider pin request binding/acceptance and redraw; native provider binding/configuration, live RemoteViews, persisted restore, resize, cancel/delete lifecycle, clock remove/restore/alignment/order\n");finish(Activity.RESULT_OK,result);
   }catch(Throwable e){result.putString("stream","FAIL: "+e);finish(Activity.RESULT_CANCELED,result);}}
 }

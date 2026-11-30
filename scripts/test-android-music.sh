@@ -35,7 +35,7 @@ run(['zip','-q','-j',b/'base.apk',b/'dex/classes.dex'])
 run([tools/'zipalign','-f','4',b/'base.apk',b/'aligned.apk'])
 run([tools/'apksigner','sign','--ks',root/'work/android-signing/release.jks','--ks-key-alias','arlecchino','--ks-pass','file:'+str(root/'work/android-signing/password.txt'),'--out',b/'test.apk',b/'aligned.apk'])
 PY
-"${ADB[@]}" install --no-incremental -r outputs/Arlecchino-Home-Android-1.22.apk
+"${ADB[@]}" install --no-incremental -r outputs/Arlecchino-Home-Android-1.22.1.apk
 "${ADB[@]}" install --no-incremental -r "$BUILD/test.apk"
 if [[ "$SUITE" == NavigationTests ]]; then
     "${ADB[@]}" shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
@@ -50,6 +50,7 @@ if [[ "$SUITE" == DuoStatusTests ]]; then
     "${ADB[@]}" shell cmd battery set level 55
 fi
 if [[ "$SUITE" == WidgetTests ]]; then
+    "${ADB[@]}" shell cmd package set-home-activity com.tobyyu.arlecchinowallpaper/.HomeActivity
     "${ADB[@]}" shell appwidget grantbind --package com.tobyyu.arlecchinowallpaper --user 0
 fi
 RESULT=$("${ADB[@]}" shell am instrument -w com.tobyyu.arlecchinowallpaper.tests/com.tobyyu.arlecchinowallpaper."$SUITE")
