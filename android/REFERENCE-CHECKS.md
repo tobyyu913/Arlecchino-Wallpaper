@@ -235,3 +235,10 @@ Native widget tests verify the wider container margins with unchanged clock inse
 Automatic widget height now scales the provider's minimum-height proportion with actual available content width, including host padding. It updates after layout-width changes and continues reporting actual size to the provider. Manual heights take precedence; the height dialog offers an Automatic reset and a larger range. Native tests check taller automatic sizing at wider widths and explicit-height preservation alongside binding/pinning/rendering lifecycle checks.
 
 Also corrected size reporting: Android’s [AppWidgetHostView implementation](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/appwidget/AppWidgetHostView.java) already removes host padding in updateAppWidgetSize. Passing pre-reduced dimensions had subtracted it twice. The native test now checks the exact reported content height.
+
+
+### Widget long-press menu, 1.22.4
+
+A custom native host view detects holds even over clickable RemoteViews children. It cancels the child's click before opening the existing widget options menu, with haptic feedback. Movement, system cancellation and detachment cancel the pending hold; accessibility long-click is supported. The menu includes height, reorder, configure and remove.
+
+Native interaction tests passed for long holds over clickable children, ordinary taps, movement/cancellation and accessibility activation. The native widget suite also opened the real options menu and removed the widget through its Remove item, verifying host ID deletion.

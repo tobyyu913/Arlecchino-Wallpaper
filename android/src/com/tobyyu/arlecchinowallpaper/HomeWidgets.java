@@ -17,11 +17,15 @@ final class HomeWidgets {
   final AppWidgetHost host;
   final LinearLayout container;
   boolean listening;
-  AlertDialog pinDialog;
+  AlertDialog pinDialog, optionsDialog;
   HomeWidgets(Activity activity, SharedPreferences prefs) {
     this.activity=activity;this.prefs=prefs;
     manager=AppWidgetManager.getInstance(activity);
-    host=new AppWidgetHost(activity,2048);
+    host=new AppWidgetHost(activity,2048){
+      @Override protected AppWidgetHostView onCreateView(Context context,int id,AppWidgetProviderInfo info){
+        return new WidgetHostView(context,()->edit(id));
+      }
+    };
     container=new LinearLayout(activity);container.setOrientation(LinearLayout.VERTICAL);
     render();
   }
@@ -92,7 +96,8 @@ final class HomeWidgets {
       .setMessage("This widget ID has no provider attached. Choose the widget again to finish adding it.")
       .setPositiveButton("Choose widget again",(d,w)->{remove(id);choose();})
       .setNeutralButton("Remove",(d,w)->remove(id)).setNegativeButton("Cancel",null).show();return;}
-    new AlertDialog.Builder(activity).setTitle("Widget").setItems(new String[]{"Height","Move up","Move down","Configure","Remove"},(d,n)->{
+    if(optionsDialog!=null&&optionsDialog.isShowing())optionsDialog.dismiss();
+    optionsDialog=new AlertDialog.Builder(activity).setTitle("Widget").setItems(new String[]{"Height","Move up","Move down","Configure","Remove"},(d,n)->{
     if(n==0)resize(id);else if(n==1||n==2){List<Integer> ids=ids();int from=ids.indexOf(id),to=from+(n==1?-1:1);if(from>=0&&to>=0&&to<ids.size()){Collections.swap(ids,from,to);save(ids);render();}}
     else if(n==3){AppWidgetProviderInfo info=manager.getAppWidgetInfo(id);if(info!=null&&info.configure!=null)try{host.startAppWidgetConfigureActivityForResult(activity,id,0,812,null);}catch(RuntimeException e){message("Widget setup is unavailable.");}else message("This widget has no setup screen.");}
     else remove(id);

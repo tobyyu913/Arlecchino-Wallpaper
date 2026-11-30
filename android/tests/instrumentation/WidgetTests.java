@@ -48,7 +48,10 @@ public final class WidgetTests extends Instrumentation {
       check(widgets.manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)==contentHeight,"Provider size subtracted host padding twice");
       widgets.stop();HomeWidgets restored=new HomeWidgets(activity,prefs);check(restored.ids().contains(id)&&restored.container.getChildCount()==1,"Widget not restored from storage");restored.start();restored.stop();widgets.start();
       int pending=widgets.host.allocateAppWidgetId();prefs.edit().putInt("pendingWidget",pending).apply();widgets.result(HomeWidgets.BIND,Activity.RESULT_CANCELED);check(prefs.getInt("pendingWidget",-1)==-1,"Canceled binding leaked pending id");
-      widgets.remove(id);check(widgets.ids().isEmpty()&&widgets.container.getChildCount()==0,"Widget removal failed");check(widgets.manager.getAppWidgetInfo(id)==null,"Removed host id not released");
+      widgets.container.getChildAt(0).performLongClick();
+      check(widgets.optionsDialog!=null&&widgets.optionsDialog.isShowing(),"Widget long press did not open options");
+      ListView options=widgets.optionsDialog.getListView();options.performItemClick(options.getChildAt(4),4,4);
+      check(widgets.ids().isEmpty()&&widgets.container.getChildCount()==0,"Widget removal failed");check(widgets.manager.getAppWidgetInfo(id)==null,"Removed host id not released");
       prefs.edit().remove("homeClock").remove("clockBelowWidgets").remove("clockAlign").remove("homeTopSpace").apply();activity.applyHomeLayout();
     });
     ActivityMonitor pinHomes=addMonitor(HomeActivity.class.getName(),null,false);

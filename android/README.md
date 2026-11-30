@@ -4,14 +4,14 @@ An independently implemented, minimalist Android launcher with the Arlecchino cu
 
 ## Install and setup
 
-Current source builds **Android 1.22.3** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.22.3.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later.
+Current source builds **Android 1.22.4** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.22.4.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later.
 
 1. Install the APK and open **Arlecchino Home**.
 2. Tap **Choose favorites** and select your home-screen apps.
 3. Tap **Make this your home screen** and confirm Arlecchino Home in Android's home-app picker.
 4. Tap **Enable curtain wallpaper** if the wallpaper is not already active, then confirm it in the system wallpaper picker.
 
-Version 1.22.3 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
+Version 1.22.4 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
 
 ## Home-screen workflow
 
@@ -51,7 +51,7 @@ Open **Arlecchino settings → Home widgets → Add widget** to choose from inst
 
 Automatic height preserves the provider’s minimum width/height proportions as the available width grows, rather than using its minimum height unchanged. Existing manual heights are retained. Choose **Home widgets → [widget] → Height → Automatic** to reset a manual size; the slider also supports taller manual heights.
 
-Select an existing widget in **Home widgets** to resize its height, move it up/down, configure it again or remove it. Widgets use a wider area with small safe edge margins, independently of the narrower favorites app column; the actual width is reported to the provider. Widgets remain on favorites, above search/apps, and scroll with Home. Provider artwork, purchases, permissions and content remain controlled by the widget app. Install that app separately; its private widgets from another launcher are not imported.
+Long-press a widget directly on Home to open **Height**, **Move up**, **Move down**, **Configure** and **Remove**. Ordinary taps still go to the widget; dragging to scroll cancels the hold. You can also select an existing widget in **Home widgets** to resize its height, move it up/down, configure it again or remove it. Widgets use a wider area with small safe edge margins, independently of the narrower favorites app column; the actual width is reported to the provider. Widgets remain on favorites, above search/apps, and scroll with Home. Provider artwork, purchases, permissions and content remain controlled by the widget app. Install that app separately; its private widgets from another launcher are not imported.
 
 Open **Arlecchino settings → Clock & home layout**, or long-press the large clock. Choose left/center/right alignment, move it above/below widgets, or adjust the top spacing (0–60% of screen height). **Remove clock and date** hides the built-in clock/date group; the same settings entry becomes **Add clock and date back**. **Reset clock layout** restores the default. The compact Duo status clock is controlled separately by the Duo status setting.
 
