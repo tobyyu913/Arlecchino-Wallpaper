@@ -371,8 +371,10 @@ public final class HomeActivity extends Activity {
       p.rightMargin = prefs.getBoolean("duoStatus", true) ? Math.max(dp(40), dp(74) + gestureRight) : dp(40);
       search.setLayoutParams(p);
       list.setPadding(
-          Math.max(dp(48), gestureLeft + dp(12)), topInset + (searching ? dp(84) : 0),
-          Math.max(dp(64), gestureRight + dp(32)), Math.max(Math.max(bottomInset, gestureBottom), ime) + dp(24));
+          0, topInset + (searching ? dp(84) : 0),
+          0, Math.max(Math.max(bottomInset, gestureBottom), ime) + dp(24));
+      applyHeaderMargins();
+      if (adapter != null) adapter.notifyDataSetChanged();
       FrameLayout.LayoutParams statusParams = (FrameLayout.LayoutParams)duoStatus.getLayoutParams();
       statusParams.topMargin = Math.max(topInset, dp(8));
       statusParams.rightMargin = Math.max(dp(12), gestureRight + dp(6));
@@ -1274,7 +1276,24 @@ public final class HomeActivity extends Activity {
     int percent = Math.max(0, Math.min(60, prefs.getInt("homeTopSpace", 15)));
     clockSpacing.setLayoutParams(new LinearLayout.LayoutParams(1,
         Math.round(getResources().getDisplayMetrics().heightPixels * percent / 100f)));
+    applyHeaderMargins();
     homeHeader.requestLayout();
+  }
+
+  int appInsetLeft() { return Math.max(dp(48), gestureLeft + dp(12)); }
+  int appInsetRight() { return Math.max(dp(64), gestureRight + dp(32)); }
+  void applyHeaderMargins() {
+    if (homeHeader == null || homeWidgets == null) return;
+    for (int i=0;i<homeHeader.getChildCount();i++) {
+      View child = homeHeader.getChildAt(i);
+      LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) child.getLayoutParams();
+      boolean widget = child == homeWidgets.container;
+      int left = widget ? Math.max(dp(12), gestureLeft + dp(4)) : appInsetLeft();
+      int right = widget ? Math.max(dp(24), gestureRight + dp(4)) : appInsetRight();
+      if (params.leftMargin != left || params.rightMargin != right) {
+        params.leftMargin=left; params.rightMargin=right; child.setLayoutParams(params);
+      }
+    }
   }
 
   private void clockSettings() {
@@ -1648,7 +1667,7 @@ public final class HomeActivity extends Activity {
         title.setText(row.title);
         title.setTextSize(row.action == null ? 20 : 16);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(0, dp(row.action == null ? 16 : 10), 0, dp(10));
+        title.setPadding(appInsetLeft(), dp(row.action == null ? 16 : 10), appInsetRight(), dp(10));
         title.setMinHeight(dp(48));
         title.setTypeface(null, row.action == null ? Typeface.BOLD : Typeface.NORMAL);
         title.setClickable(false);
@@ -1678,6 +1697,7 @@ public final class HomeActivity extends Activity {
         words.addView(notificationActions);
         line.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
       }
+      line.setPadding(appInsetLeft(), dp(8), appInsetRight(), dp(8));
       ImageView icon = (ImageView) line.getChildAt(0);
       LinearLayout words = (LinearLayout) line.getChildAt(1);
       TextView name = (TextView) words.getChildAt(0), preview = (TextView) words.getChildAt(1);

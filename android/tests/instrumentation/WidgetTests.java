@@ -21,6 +21,14 @@ public final class WidgetTests extends Instrumentation {
     check(provider!=null,"Fixture provider not discovered");final AppWidgetProviderInfo selected=provider;
     runOnMainSync(()->widgets.add(selected));waitForIdleSync();
     long configuredEnd=SystemClock.uptimeMillis()+4000;while(widgets.ids().isEmpty()&&SystemClock.uptimeMillis()<configuredEnd)SystemClock.sleep(40);
+    runOnMainSync(()->{
+      activity.applyHeaderMargins();
+      LinearLayout.LayoutParams widgetMargins=(LinearLayout.LayoutParams)widgets.container.getLayoutParams();
+      LinearLayout.LayoutParams clockMargins=(LinearLayout.LayoutParams)((View)field("clockBlock")).getLayoutParams();
+      check(widgetMargins.leftMargin+widgetMargins.rightMargin<clockMargins.leftMargin+clockMargins.rightMargin,"Widgets still squeezed into app column");
+      check(clockMargins.leftMargin==activity.appInsetLeft()&&clockMargins.rightMargin==activity.appInsetRight(),"Clock alignment changed with widget widening");
+      check(((ListView)field("list")).getPaddingLeft()==0&&((ListView)field("list")).getPaddingRight()==0,"List still clips wide widget area");
+    });
     check(widgets.ids().size()==1,"Bound widget not saved");int id=widgets.ids().get(0);
     long end=SystemClock.uptimeMillis()+4000;boolean rendered=false;while(SystemClock.uptimeMillis()<end){java.util.concurrent.atomic.AtomicBoolean found=new java.util.concurrent.atomic.AtomicBoolean();runOnMainSync(()->found.set(text(widgets.container)));if(found.get()){rendered=true;break;}SystemClock.sleep(50);}check(rendered,"RemoteViews did not render");
     runOnMainSync(()->{
@@ -47,6 +55,6 @@ public final class WidgetTests extends Instrumentation {
     check(widgets.manager.getAppWidgetInfo(pinned)!=null,"Pin saved unbound widget ID");
     check(widgets.manager.getAppWidgetInfo(pinned).provider.equals(selected.provider),"Pinned provider mismatch");
     runOnMainSync(()->{check(widgets.container.getChildAt(0) instanceof AppWidgetHostView,"Pinned widget rendered unavailable placeholder");widgets.render();check(widgets.container.getChildAt(0) instanceof AppWidgetHostView,"Pinned provider disappeared on redraw");widgets.remove(pinned);});
-    result.putString("stream","PASS: real provider pin request binding/acceptance and redraw; native provider binding/configuration, live RemoteViews, persisted restore, resize, cancel/delete lifecycle, clock remove/restore/alignment/order\n");finish(Activity.RESULT_OK,result);
+    result.putString("stream","PASS: wide widget area with preserved app/clock insets; real provider pin request binding/acceptance and redraw; native provider binding/configuration, live RemoteViews, persisted restore, resize, cancel/delete lifecycle, clock remove/restore/alignment/order\n");finish(Activity.RESULT_OK,result);
   }catch(Throwable e){result.putString("stream","FAIL: "+e);finish(Activity.RESULT_CANCELED,result);}}
 }

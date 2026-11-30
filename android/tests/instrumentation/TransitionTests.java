@@ -38,7 +38,7 @@ public final class TransitionTests extends Instrumentation {
   @Override public void onStart(){
     Bundle result=new Bundle();
     try{
-      activity=startActivitySync(new Intent(getTargetContext(),HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+      activity=startActivitySync(new Intent(getTargetContext(),HomeActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
       await(()->((List<?>)field("apps")).size()>1,"App catalog did not load");
       main(()->{
         try{

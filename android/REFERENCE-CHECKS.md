@@ -221,3 +221,10 @@ Navigation gesture regression tests also passed. Signed version 1.22 was install
 Physical diagnosis found an Arlecchino-owned widget ID with no attached provider. Version 1.22 called PinItemRequest.accept with an allocated but unbound ID. Pin requests now use the same provider/profile binding and Android consent flow as picker additions, then validate the attached provider before accepting and saving. They do not launch a second configuration screen for the already-configured pin request. Failed or expired requests release their pending IDs. Legacy unattached placeholders offer explicit re-selection because the old code did not persist their provider identity.
 
 The native fixture now issues a real external requestPinAppWidget call, confirms through the launcher's dialog and checks that the saved ID has the matching provider and remains a native host view after redraw. Earlier widget tests only exercised picker binding and did not cover this path.
+
+
+### Wider widget area, 1.22.2
+
+The old Home header inherited the list's large app-column side padding, squeezing widgets. The list now measures its full width; app rows and non-widget header elements retain their original side insets individually. Widgets have smaller gesture-safe margins and real hit-testable layout bounds, with their actual size still reported to the provider. This also keeps alphabet preview rows aligned because their own insets travel with them. Existing widget IDs/configuration are retained.
+
+Native widget tests verify the wider container margins with unchanged clock insets. Navigation and intermediate transition-frame regression suites passed; the transition fixture now starts with the Home intent to avoid waiting on an already-running singleTask activity.
