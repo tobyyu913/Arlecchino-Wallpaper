@@ -228,3 +228,10 @@ The native fixture now issues a real external requestPinAppWidget call, confirms
 The old Home header inherited the list's large app-column side padding, squeezing widgets. The list now measures its full width; app rows and non-widget header elements retain their original side insets individually. Widgets have smaller gesture-safe margins and real hit-testable layout bounds, with their actual size still reported to the provider. This also keeps alphabet preview rows aligned because their own insets travel with them. Existing widget IDs/configuration are retained.
 
 Native widget tests verify the wider container margins with unchanged clock insets. Navigation and intermediate transition-frame regression suites passed; the transition fixture now starts with the Home intent to avoid waiting on an already-running singleTask activity.
+
+
+### Widget vertical space, 1.22.3
+
+Automatic widget height now scales the provider's minimum-height proportion with actual available content width, including host padding. It updates after layout-width changes and continues reporting actual size to the provider. Manual heights take precedence; the height dialog offers an Automatic reset and a larger range. Native tests check taller automatic sizing at wider widths and explicit-height preservation alongside binding/pinning/rendering lifecycle checks.
+
+Also corrected size reporting: Android’s [AppWidgetHostView implementation](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/appwidget/AppWidgetHostView.java) already removes host padding in updateAppWidgetSize. Passing pre-reduced dimensions had subtracted it twice. The native test now checks the exact reported content height.

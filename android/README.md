@@ -4,14 +4,14 @@ An independently implemented, minimalist Android launcher with the Arlecchino cu
 
 ## Install and setup
 
-Current source builds **Android 1.22.2** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.22.2.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later.
+Current source builds **Android 1.22.3** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.22.3.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later.
 
 1. Install the APK and open **Arlecchino Home**.
 2. Tap **Choose favorites** and select your home-screen apps.
 3. Tap **Make this your home screen** and confirm Arlecchino Home in Android's home-app picker.
 4. Tap **Enable curtain wallpaper** if the wallpaper is not already active, then confirm it in the system wallpaper picker.
 
-Version 1.22.2 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
+Version 1.22.3 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
 
 ## Home-screen workflow
 
@@ -48,6 +48,8 @@ Enable gesture navigation in your device settings if the OS supports it for thir
 ## Home widgets and clock layout
 
 Open **Arlecchino settings → Home widgets → Add widget** to choose from installed widget apps, including [Minimal Widgets](https://play.google.com/store/apps/details?id=com.jndapp.minimal.widgets). Android asks you to allow binding; a provider's configuration screen opens when supplied. Widgets use the normal Android AppWidgetHost API, with live updates and saved widget IDs/order/heights. No root or Shizuku is needed. Apps may also send the launcher a standard pin-widget request, which requires your confirmation. Version 1.22.1 binds that widget to its provider before accepting the pin request. If a widget added by 1.22 shows an unavailable placeholder, tap it and choose **Choose widget again**; that old widget ID had no provider saved and must be added again.
+
+Automatic height preserves the provider’s minimum width/height proportions as the available width grows, rather than using its minimum height unchanged. Existing manual heights are retained. Choose **Home widgets → [widget] → Height → Automatic** to reset a manual size; the slider also supports taller manual heights.
 
 Select an existing widget in **Home widgets** to resize its height, move it up/down, configure it again or remove it. Widgets use a wider area with small safe edge margins, independently of the narrower favorites app column; the actual width is reported to the provider. Widgets remain on favorites, above search/apps, and scroll with Home. Provider artwork, purchases, permissions and content remain controlled by the widget app. Install that app separately; its private widgets from another launcher are not imported.
 

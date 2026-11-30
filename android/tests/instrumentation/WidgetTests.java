@@ -37,7 +37,15 @@ public final class WidgetTests extends Instrumentation {
       check(((View)field("clockBlock")).getVisibility()==View.GONE,"Clock not removed");
       prefs.edit().putBoolean("homeClock",true).apply();activity.applyHomeLayout();check(((View)field("clockBlock")).getVisibility()==View.VISIBLE,"Clock not restored");
       LinearLayout header=(LinearLayout)field("homeHeader");check(header.indexOfChild((View)field("clockBlock"))>header.indexOfChild(widgets.container),"Clock not moved below widgets");check((((TextView)field("clock")).getGravity()&Gravity.HORIZONTAL_GRAVITY_MASK)==Gravity.RIGHT,"Alignment not applied");
-      prefs.edit().putInt("widgetHeight:"+id,200).apply();widgets.render();check(widgets.container.getChildAt(0).getLayoutParams().height==widgets.dp(200),"Resize not applied");
+      int natural=widgets.heightForWidth(id,selected,widgets.dp(160));
+      int wider=widgets.heightForWidth(id,selected,widgets.dp(360));
+      check(wider>natural,"Automatic height did not grow with width");
+      check(wider>=Math.round(selected.minHeight/activity.getResources().getDisplayMetrics().density),"Automatic height below provider minimum");
+      prefs.edit().putInt("widgetHeight:"+id,200).apply();widgets.render();check(widgets.container.getChildAt(0).getLayoutParams().height==widgets.dp(200),"Resize not applied");check(widgets.heightForWidth(id,selected,widgets.dp(360))==200,"Automatic height overrode explicit size");
+      View sized=widgets.container.getChildAt(0);sized.layout(0,0,widgets.dp(360),widgets.dp(200));
+      android.graphics.Rect padding=AppWidgetHostView.getDefaultPaddingForWidget(activity,selected.provider,null);
+      int contentHeight=200-(int)((padding.top+padding.bottom)/activity.getResources().getDisplayMetrics().density);
+      check(widgets.manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)==contentHeight,"Provider size subtracted host padding twice");
       widgets.stop();HomeWidgets restored=new HomeWidgets(activity,prefs);check(restored.ids().contains(id)&&restored.container.getChildCount()==1,"Widget not restored from storage");restored.start();restored.stop();widgets.start();
       int pending=widgets.host.allocateAppWidgetId();prefs.edit().putInt("pendingWidget",pending).apply();widgets.result(HomeWidgets.BIND,Activity.RESULT_CANCELED);check(prefs.getInt("pendingWidget",-1)==-1,"Canceled binding leaked pending id");
       widgets.remove(id);check(widgets.ids().isEmpty()&&widgets.container.getChildCount()==0,"Widget removal failed");check(widgets.manager.getAppWidgetInfo(id)==null,"Removed host id not released");

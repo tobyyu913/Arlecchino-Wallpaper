@@ -97,10 +97,30 @@ final class HomeWidgets {
     else if(n==3){AppWidgetProviderInfo info=manager.getAppWidgetInfo(id);if(info!=null&&info.configure!=null)try{host.startAppWidgetConfigureActivityForResult(activity,id,0,812,null);}catch(RuntimeException e){message("Widget setup is unavailable.");}else message("This widget has no setup screen.");}
     else remove(id);
   }).setNegativeButton("Close",null).show();}
-  int height(int id,AppWidgetProviderInfo info){return prefs.getInt("widgetHeight:"+id,Math.max(80,Math.round(info.minHeight/activity.getResources().getDisplayMetrics().density)));}
+  int height(int id,AppWidgetProviderInfo info){
+    int width=container.getWidth();
+    if(width<=0)width=activity.getResources().getDisplayMetrics().widthPixels-dp(56);
+    return heightForWidth(id,info,width);
+  }
+  int heightForWidth(int id,AppWidgetProviderInfo info,int outerWidth){
+    if(prefs.contains("widgetHeight:"+id))return prefs.getInt("widgetHeight:"+id,160);
+    android.graphics.Rect padding=AppWidgetHostView.getDefaultPaddingForWidget(activity,info.provider,null);
+    float density=activity.getResources().getDisplayMetrics().density;
+    int contentWidth=Math.max(1,outerWidth-padding.left-padding.right);
+    float scale=info.minWidth>0?Math.max(1f,contentWidth/(float)info.minWidth):1f;
+    return Math.max(120,Math.min(1200,Math.round((info.minHeight*scale+padding.top+padding.bottom)/density)));
+  }
   void resize(int id){AppWidgetProviderInfo info=manager.getAppWidgetInfo(id);if(info==null)return;
-    LinearLayout box=new LinearLayout(activity);box.setOrientation(1);TextView label=new TextView(activity);SeekBar slider=new SeekBar(activity);slider.setMax(720);int minimum=Math.max(48,Math.round(info.minResizeHeight/activity.getResources().getDisplayMetrics().density));slider.setProgress(Math.max(0,height(id,info)-minimum));label.setText("Height: "+height(id,info)+" dp");box.addView(label);box.addView(slider);slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int value,boolean user){label.setText("Height: "+(minimum+value)+" dp");}});
-    new AlertDialog.Builder(activity).setTitle("Widget height").setView(box).setPositiveButton("Save",(d,w)->{prefs.edit().putInt("widgetHeight:"+id,minimum+slider.getProgress()).apply();render();}).setNegativeButton("Cancel",null).show();
+    LinearLayout box=new LinearLayout(activity);box.setOrientation(1);box.setPadding(dp(24),dp(8),dp(24),0);
+    TextView label=new TextView(activity);SeekBar slider=new SeekBar(activity);
+    int minimum=48,maximum=Math.max(1200,Math.round(activity.getResources().getDisplayMetrics().heightPixels/activity.getResources().getDisplayMetrics().density)*2);
+    maximum=Math.max(maximum,height(id,info));slider.setMax(maximum-minimum);slider.setProgress(Math.max(0,height(id,info)-minimum));
+    label.setText("Height: "+height(id,info)+" dp"+(prefs.contains("widgetHeight:"+id)?"":" (automatic)"));box.addView(label);box.addView(slider);
+    slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int value,boolean user){label.setText("Height: "+(minimum+value)+" dp");}});
+    new AlertDialog.Builder(activity).setTitle("Widget height").setView(box)
+      .setPositiveButton("Save",(d,w)->{prefs.edit().putInt("widgetHeight:"+id,minimum+slider.getProgress()).apply();render();})
+      .setNeutralButton("Automatic",(d,w)->{prefs.edit().remove("widgetHeight:"+id).apply();render();})
+      .setNegativeButton("Cancel",null).show();
   }
   void render(){container.removeAllViews();for(int id:ids()){
     AppWidgetProviderInfo info=manager.getAppWidgetInfo(id);
@@ -108,7 +128,7 @@ final class HomeWidgets {
     try{
       AppWidgetHostView view=host.createView(activity,id,info);
       LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,dp(height(id,info)));params.bottomMargin=dp(12);container.addView(view,params);
-      view.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l<=0||b-t<=0||r-l==or-ol&&b-t==ob-ot)return;android.graphics.Rect padding=AppWidgetHostView.getDefaultPaddingForWidget(activity,info.provider,null);float density=activity.getResources().getDisplayMetrics().density;int width=Math.max(1,Math.round((r-l-padding.left-padding.right)/density)),height=Math.max(1,Math.round((b-t-padding.top-padding.bottom)/density));view.updateAppWidgetSize(null,width,height,width,height);});
+      view.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l<=0||b-t<=0)return;int desired=dp(heightForWidth(id,info,r-l));if(view.getLayoutParams().height!=desired){view.getLayoutParams().height=desired;view.requestLayout();return;}if(r-l==or-ol&&b-t==ob-ot)return;float density=activity.getResources().getDisplayMetrics().density;int width=Math.max(1,Math.round((r-l)/density)),height=Math.max(1,Math.round((b-t)/density));view.updateAppWidgetSize(null,width,height,width,height);});
     }catch(RuntimeException e){message("A widget could not be displayed. Manage it in Home widgets.");}
   }container.setVisibility(container.getChildCount()==0?View.GONE:View.VISIBLE);}
 }
