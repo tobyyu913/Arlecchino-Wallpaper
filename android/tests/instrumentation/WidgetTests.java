@@ -1,0 +1,40 @@
+package com.tobyyu.arlecchinowallpaper;
+import android.app.*;
+import android.appwidget.*;
+import android.content.*;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.lang.reflect.*;
+
+public final class WidgetTests extends Instrumentation {
+  HomeActivity activity;HomeWidgets widgets;SharedPreferences prefs;
+  Object field(String name){try{Field f=HomeActivity.class.getDeclaredField(name);f.setAccessible(true);return f.get(activity);}catch(Exception e){throw new RuntimeException(e);}}
+  void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}
+  boolean text(View v){if(v instanceof TextView&&"Live widget fixture".contentEquals(((TextView)v).getText()))return true;if(v instanceof android.view.ViewGroup)for(int i=0;i<((android.view.ViewGroup)v).getChildCount();i++)if(text(((android.view.ViewGroup)v).getChildAt(i)))return true;return false;}
+  @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+  @Override public void onStart(){Bundle result=new Bundle();try{
+    activity=(HomeActivity)startActivitySync(new Intent(getTargetContext(),HomeActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    widgets=(HomeWidgets)field("homeWidgets");prefs=getTargetContext().getSharedPreferences("home",0);
+    runOnMainSync(()->{widgets.cancel();for(int old:new java.util.ArrayList<>(widgets.ids()))widgets.remove(old);});
+    AppWidgetProviderInfo provider=null;for(AppWidgetProviderInfo info:widgets.manager.getInstalledProviders())if(info.provider.getClassName().endsWith("FixtureWidget"))provider=info;
+    check(provider!=null,"Fixture provider not discovered");final AppWidgetProviderInfo selected=provider;
+    runOnMainSync(()->widgets.add(selected));waitForIdleSync();
+    long configuredEnd=SystemClock.uptimeMillis()+4000;while(widgets.ids().isEmpty()&&SystemClock.uptimeMillis()<configuredEnd)SystemClock.sleep(40);
+    check(widgets.ids().size()==1,"Bound widget not saved");int id=widgets.ids().get(0);
+    long end=SystemClock.uptimeMillis()+4000;boolean rendered=false;while(SystemClock.uptimeMillis()<end){java.util.concurrent.atomic.AtomicBoolean found=new java.util.concurrent.atomic.AtomicBoolean();runOnMainSync(()->found.set(text(widgets.container)));if(found.get()){rendered=true;break;}SystemClock.sleep(50);}check(rendered,"RemoteViews did not render");
+    runOnMainSync(()->{
+      check(widgets.container.getChildAt(0) instanceof AppWidgetHostView,"Native host view missing");
+      prefs.edit().putBoolean("homeClock",false).putBoolean("clockBelowWidgets",true).putInt("clockAlign",2).putInt("homeTopSpace",0).apply();activity.applyHomeLayout();
+      check(((View)field("clockBlock")).getVisibility()==View.GONE,"Clock not removed");
+      prefs.edit().putBoolean("homeClock",true).apply();activity.applyHomeLayout();check(((View)field("clockBlock")).getVisibility()==View.VISIBLE,"Clock not restored");
+      LinearLayout header=(LinearLayout)field("homeHeader");check(header.indexOfChild((View)field("clockBlock"))>header.indexOfChild(widgets.container),"Clock not moved below widgets");check((((TextView)field("clock")).getGravity()&Gravity.HORIZONTAL_GRAVITY_MASK)==Gravity.RIGHT,"Alignment not applied");
+      prefs.edit().putInt("widgetHeight:"+id,200).apply();widgets.render();check(widgets.container.getChildAt(0).getLayoutParams().height==widgets.dp(200),"Resize not applied");
+      widgets.stop();HomeWidgets restored=new HomeWidgets(activity,prefs);check(restored.ids().contains(id)&&restored.container.getChildCount()==1,"Widget not restored from storage");restored.start();restored.stop();widgets.start();
+      int pending=widgets.host.allocateAppWidgetId();prefs.edit().putInt("pendingWidget",pending).apply();widgets.result(HomeWidgets.BIND,Activity.RESULT_CANCELED);check(prefs.getInt("pendingWidget",-1)==-1,"Canceled binding leaked pending id");
+      widgets.remove(id);check(widgets.ids().isEmpty()&&widgets.container.getChildCount()==0,"Widget removal failed");check(widgets.manager.getAppWidgetInfo(id)==null,"Removed host id not released");
+      prefs.edit().remove("homeClock").remove("clockBelowWidgets").remove("clockAlign").remove("homeTopSpace").apply();activity.applyHomeLayout();
+    });
+    result.putString("stream","PASS: native provider binding/configuration, live RemoteViews, persisted restore, resize, cancel/delete lifecycle, clock remove/restore/alignment/order\n");finish(Activity.RESULT_OK,result);
+  }catch(Throwable e){result.putString("stream","FAIL: "+e);finish(Activity.RESULT_CANCELED,result);}}
+}

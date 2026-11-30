@@ -49,7 +49,9 @@ public final class HomeActivity extends Activity {
   private float departureOrigin;
   private int previewTransition;
   private ListView list;
-  private LinearLayout homeHeader;
+  private LinearLayout homeHeader, clockBlock;
+  private View clockSpacing;
+  private HomeWidgets homeWidgets;
   private MusicPlayerView musicPlayer;
   private DuoStatusView duoStatus;
   private boolean statusTouchStream;
@@ -64,7 +66,7 @@ public final class HomeActivity extends Activity {
   private boolean all, searching, dead, registered, showIcons = true;
   private int generation, topInset, bottomInset, edgePointer = -1;
   private int gestureLeft, gestureRight, gestureBottom;
-  private boolean systemGestureStream;
+  private boolean systemGestureStream, widgetTouchStream;
   private Object backCallback;
   private float downX, downY;
   private Row downRow;
@@ -206,6 +208,9 @@ public final class HomeActivity extends Activity {
     homeHeader.setOrientation(LinearLayout.VERTICAL);
     homeHeader.setClipChildren(false);
     View breathingRoom = new View(this);
+    clockSpacing = breathingRoom;
+    clockBlock = new LinearLayout(this);
+    clockBlock.setOrientation(LinearLayout.VERTICAL);
     breathingRoom.setLayoutParams(
         new LinearLayout.LayoutParams(
             1, (int) (getResources().getDisplayMetrics().heightPixels * .15f)));
@@ -216,10 +221,10 @@ public final class HomeActivity extends Activity {
     clock.setPadding(0, 0, 0, 0);
     clock.setOnClickListener(v -> openClock());
     clock.setOnLongClickListener(v -> {
-      settings();
+      clockSettings();
       return true;
     });
-    homeHeader.addView(clock);
+    clockBlock.addView(clock);
     date = text("", 17, INK);
     date.setPadding(dp(1), dp(1), 0, dp(8));
     TextView searchChip = text("⌕  Search apps", 17, MUTED);
@@ -235,13 +240,16 @@ public final class HomeActivity extends Activity {
       settings();
       return true;
     });
-    homeHeader.addView(date);
+    clockBlock.addView(date);
+    homeHeader.addView(clockBlock);
     homeHeader.addView(searchChip, chipParams);
     musicPlayer = new MusicPlayerView(this);
     LinearLayout.LayoutParams musicParams = new LinearLayout.LayoutParams(-1, -2);
     musicParams.leftMargin = -dp(2);
     musicParams.bottomMargin = 0;
     homeHeader.addView(musicPlayer, musicParams);
+    homeWidgets = new HomeWidgets(this, prefs);
+    applyHomeLayout();
     homeHeader.setOnLongClickListener(v -> {
       settings();
       return true;
@@ -393,6 +401,7 @@ public final class HomeActivity extends Activity {
     register(new IntentFilter(HomeNotifications.CHANGED));
     registered = true;
     loadApps();
+    homeWidgets.pin(getIntent());
   }
 
   private void register(IntentFilter filter) {
@@ -413,6 +422,7 @@ public final class HomeActivity extends Activity {
   protected void onResume() {
     super.onResume();
     updateClock();
+    if (homeWidgets != null) homeWidgets.start();
     if (root != null) root.requestApplyInsets();
     if (duoStatus != null) { applyStatusBarMode(); if (prefs.getBoolean("duoStatus", true)) duoStatus.start(); }
     if (musicPlayer != null) musicPlayer.start();
@@ -434,6 +444,7 @@ public final class HomeActivity extends Activity {
   }
 
   @Override protected void onStop() {
+    if (homeWidgets != null) homeWidgets.stop();
     super.onStop();
   }
 
@@ -1111,6 +1122,7 @@ public final class HomeActivity extends Activity {
   @Override
   protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
+    if (homeWidgets != null && homeWidgets.result(request, result)) return;
     if (request != 701 || result != RESULT_OK || data == null || data.getData() == null) return;
     try (java.io.InputStream input = getContentResolver().openInputStream(data.getData())) {
       java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -1171,12 +1183,20 @@ public final class HomeActivity extends Activity {
             "System settings",
             "Import favorites",
             "Music player",
-            "Duo status bar: " + (prefs.getBoolean("duoStatus", true) ? "on" : "off"));
+            "Duo status bar: " + (prefs.getBoolean("duoStatus", true) ? "on" : "off"),
+            "Home widgets",
+            "Clock & home layout");
     sheet(
         "Arlecchino settings",
         labels,
         n -> {
           switch (n) {
+            case 12:
+              homeWidgets.menu();
+              break;
+            case 13:
+              clockSettings();
+              break;
             case 0:
               chooseFavorites();
               break;
@@ -1236,6 +1256,58 @@ public final class HomeActivity extends Activity {
               break;
           }
         });
+  }
+
+  void applyHomeLayout() {
+    if (clockBlock == null || homeWidgets == null) return;
+    homeHeader.removeView(clockBlock);
+    homeHeader.removeView(homeWidgets.container);
+    boolean below = prefs.getBoolean("clockBelowWidgets", false);
+    homeHeader.addView(below ? homeWidgets.container : clockBlock, 1);
+    homeHeader.addView(below ? clockBlock : homeWidgets.container, 2);
+    clockBlock.setVisibility(prefs.getBoolean("homeClock", true) ? View.VISIBLE : View.GONE);
+    int alignment = prefs.getInt("clockAlign", 0);
+    clock.setGravity(alignment == 1 ? Gravity.CENTER : alignment == 2 ? Gravity.RIGHT : Gravity.LEFT);
+    date.setGravity(clock.getGravity());
+    clock.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+    date.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+    int percent = Math.max(0, Math.min(60, prefs.getInt("homeTopSpace", 15)));
+    clockSpacing.setLayoutParams(new LinearLayout.LayoutParams(1,
+        Math.round(getResources().getDisplayMetrics().heightPixels * percent / 100f)));
+    homeHeader.requestLayout();
+  }
+
+  private void clockSettings() {
+    String[] choices = {
+      prefs.getBoolean("homeClock", true) ? "Remove clock and date" : "Add clock and date back",
+      "Clock alignment",
+      prefs.getBoolean("clockBelowWidgets", false) ? "Move clock above widgets" : "Move clock below widgets",
+      "Vertical placement",
+      "Reset clock layout"
+    };
+    sheet("Clock & home layout", Arrays.asList(choices), n -> {
+      if (n == 0) prefs.edit().putBoolean("homeClock", !prefs.getBoolean("homeClock", true)).apply();
+      else if (n == 1) {
+        new AlertDialog.Builder(this).setTitle("Clock alignment")
+            .setSingleChoiceItems(new String[]{"Left", "Center", "Right"}, prefs.getInt("clockAlign", 0), (d,w) -> {
+              prefs.edit().putInt("clockAlign", w).apply(); applyHomeLayout(); d.dismiss();
+            }).setNegativeButton("Cancel",null).show();
+      } else if (n == 2) prefs.edit().putBoolean("clockBelowWidgets", !prefs.getBoolean("clockBelowWidgets", false)).apply();
+      else if (n == 3) {
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
+        TextView value = text("Top space: " + prefs.getInt("homeTopSpace",15) + "%",16,INK);
+        SeekBar slider = new SeekBar(this); slider.setMax(60); slider.setProgress(prefs.getInt("homeTopSpace",15));
+        box.addView(value); box.addView(slider);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+          public void onStartTrackingTouch(SeekBar v) {} public void onStopTrackingTouch(SeekBar v) {}
+          public void onProgressChanged(SeekBar v,int p,boolean user) { value.setText("Top space: " + p + "%"); }
+        });
+        new AlertDialog.Builder(this).setTitle("Vertical placement").setView(box)
+            .setPositiveButton("Save",(d,w)->{prefs.edit().putInt("homeTopSpace",slider.getProgress()).apply();applyHomeLayout();})
+            .setNegativeButton("Cancel",null).show();
+      } else if (n == 4) prefs.edit().remove("homeClock").remove("clockAlign").remove("clockBelowWidgets").remove("homeTopSpace").apply();
+      applyHomeLayout();
+    });
   }
 
   private void appearance() {
@@ -1386,6 +1458,7 @@ public final class HomeActivity extends Activity {
     super.onNewIntent(i);
     setIntent(i);
     home();
+    if (homeWidgets != null) homeWidgets.pin(i);
   }
 
   @Override
@@ -1396,6 +1469,7 @@ public final class HomeActivity extends Activity {
   @Override
   protected void onDestroy() {
     dead = true;
+    if (homeWidgets != null) homeWidgets.stop();
     if (duoStatus != null) duoStatus.stop();
     BackNavigation.unregister(this, backCallback);
     cancelFavoritesDeparture();
@@ -1460,20 +1534,23 @@ public final class HomeActivity extends Activity {
       statusTouchStream = duoStatus != null && duoStatus.getVisibility() == View.VISIBLE
           && downX >= duoStatus.getLeft() && downX < duoStatus.getRight() && downY >= duoStatus.getTop() && downY < duoStatus.getBottom();
       systemGestureStream = downY < topInset || NavigationZones.systemStart(downX, downY, root.getWidth(), root.getHeight(), gestureLeft, gestureRight, Math.max(bottomInset, gestureBottom));
+      android.graphics.Rect widgetBounds = new android.graphics.Rect();
+      widgetTouchStream = homeWidgets != null && homeWidgets.container.getGlobalVisibleRect(widgetBounds)
+          && widgetBounds.contains((int)e.getRawX(), (int)e.getRawY());
       downRow = null;
       int rowPosition =
           list.pointToPosition((int) e.getX() - list.getLeft(), (int) e.getY() - list.getTop())
               - list.getHeaderViewsCount();
       if (rowPosition >= 0 && rowPosition < rows.size()) downRow = rows.get(rowPosition);
-      edgeGesture = !searching && !statusTouchStream && !systemGestureStream && NavigationZones.alphabetStart(downX, downY, root.getWidth(), root.getHeight(), gestureLeft, gestureRight, Math.max(bottomInset, gestureBottom), dp(20), dp(48));
+      edgeGesture = !searching && !statusTouchStream && !widgetTouchStream && !systemGestureStream && NavigationZones.alphabetStart(downX, downY, root.getWidth(), root.getHeight(), gestureLeft, gestureRight, Math.max(bottomInset, gestureBottom), dp(20), dp(48));
       if (edgeGesture) {
         edgePointer = e.getPointerId(0);
         rail.touch(e.getX(), e.getY(), e.getActionMasked());
         return true;
       }
     }
-    if (systemGestureStream || statusTouchStream) {
-      if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) { systemGestureStream = false; statusTouchStream = false; }
+    if (systemGestureStream || statusTouchStream || widgetTouchStream) {
+      if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) { systemGestureStream = false; statusTouchStream = false; widgetTouchStream = false; }
       return super.dispatchTouchEvent(e);
     }
     if (e.getActionMasked() == MotionEvent.ACTION_CANCEL && edgeGesture) {

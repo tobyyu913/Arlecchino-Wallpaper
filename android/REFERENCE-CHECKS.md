@@ -205,3 +205,12 @@ Native emulator tests verify the expanded formats, zero intent sends while readi
 Notification text expands directly beneath the app name in the favorites/list row instead of opening a separate reader dialog. The list handles the extra height and scrolling. Open, Reply (when supplied), Dismiss and Collapse actions appear inline, and tapping the text toggles expansion. Opening the source app remains an explicit action. Expansion is keyed by app and notification identity, survives row rebinding, and resets for a replacement or removed notification. Expanded rows keep the app icon aligned at the top.
 
 Native emulator checks passed for full inline text, collapse, row rebinding and recycling, replacement/removal, notifications without content intents, and exactly one intent send only after explicit Open. Phone installation was not performed because wireless ADB was unavailable.
+
+
+### Native widgets and clock layout, 1.22
+
+Added standard Android [AppWidgetHost](https://developer.android.com/develop/ui/views/appwidgets/host) hosting, including user binding consent, mandatory provider configuration, persistent host IDs/order/height, live RemoteViews, size reporting, deletion and pin confirmation. The installed-provider picker puts Minimal Widgets first. Compatibility is based on the native widget protocol; no Minimal Widgets APK, assets or purchase bypass is bundled. Actual Minimal Widgets appearance/content was not tested.
+
+Native emulator instrumentation used a synthetic external provider and real configuration activity to verify binding/configuration, live rendered RemoteViews, saved restore, resizing, cancellation and ID deletion. Clock tests verified hide/restore, horizontal alignment and placement below widgets. Home preserves native widget touch streams rather than converting their swipes to app search. Clock/date layout is persisted and resettable.
+
+Navigation gesture regression tests also passed. Signed version 1.22 was installed on the physical Xiaomi phone and versionCode 27 verified; its wallpaper engine remained connected. Minimal Widgets was confirmed installed, but no widget binding permission or private widget configuration was changed on the phone.

@@ -4,14 +4,14 @@ An independently implemented, minimalist Android launcher with the Arlecchino cu
 
 ## Install and setup
 
-Current source builds **Android 1.21** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.21.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later.
+Current source builds **Android 1.22** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.22.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later.
 
 1. Install the APK and open **Arlecchino Home**.
 2. Tap **Choose favorites** and select your home-screen apps.
 3. Tap **Make this your home screen** and confirm Arlecchino Home in Android's home-app picker.
 4. Tap **Enable curtain wallpaper** if the wallpaper is not already active, then confirm it in the system wallpaper picker.
 
-Version 1.21 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
+Version 1.22 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
 
 ## Home-screen workflow
 
@@ -44,6 +44,14 @@ The status column is read-only. The expanded control panel and Shizuku integrati
 The launcher reserves Android's reported side and bottom gesture regions for Back, Home and Recents, and moves its alphabet touch bands inward. System-canceled drags settle to a stable list; returning Home refreshes the insets. Android 13+ uses the platform Back callback, with legacy Back retained on older releases. Only the status bar is hidden; the system navigation bar/gesture handle remains under Android's control.
 
 Enable gesture navigation in your device settings if the OS supports it for third-party launchers. Some Xiaomi firmware restricts third-party Home/Recents gestures; an ordinary launcher cannot bypass that restriction without privileged integration. See [Niagara's explanation of system gesture restrictions](https://help.niagaralauncher.app/article/7-gesture-navigation).
+
+## Home widgets and clock layout
+
+Open **Arlecchino settings → Home widgets → Add widget** to choose from installed widget apps, including [Minimal Widgets](https://play.google.com/store/apps/details?id=com.jndapp.minimal.widgets). Android asks you to allow binding; a provider's configuration screen opens when supplied. Widgets use the normal Android AppWidgetHost API, with live updates and saved widget IDs/order/heights. No root or Shizuku is needed. Apps may also send the launcher a standard pin-widget request, which requires your confirmation.
+
+Select an existing widget in **Home widgets** to resize its height, move it up/down, configure it again or remove it. Width follows the available favorites column and is reported to the provider. Widgets remain on favorites, above search/apps, and scroll with Home. Provider artwork, purchases, permissions and content remain controlled by the widget app. Install that app separately; its private widgets from another launcher are not imported.
+
+Open **Arlecchino settings → Clock & home layout**, or long-press the large clock. Choose left/center/right alignment, move it above/below widgets, or adjust the top spacing (0–60% of screen height). **Remove clock and date** hides the built-in clock/date group; the same settings entry becomes **Add clock and date back**. **Reset clock layout** restores the default. The compact Duo status clock is controlled separately by the Duo status setting.
 
 ## Notification previews
 

@@ -1,10 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.tobyyu.arlecchinowallpaper.tests">
 <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
-<application android:label="Arlecchino music tests"/>
+<application android:label="Arlecchino music tests"><receiver android:name="com.tobyyu.arlecchinowallpaper.FixtureWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/fixture_widget"/></receiver><activity android:name="com.tobyyu.arlecchinowallpaper.FixtureWidgetSetup" android:exported="true"/></application>
 <instrumentation android:name="com.tobyyu.arlecchinowallpaper.MusicTests" android:targetPackage="com.tobyyu.arlecchinowallpaper"/>
 <instrumentation android:name="com.tobyyu.arlecchinowallpaper.TransitionTests" android:targetPackage="com.tobyyu.arlecchinowallpaper"/>
 <instrumentation android:name="com.tobyyu.arlecchinowallpaper.NavigationTests" android:targetPackage="com.tobyyu.arlecchinowallpaper"/>
 <instrumentation android:name="com.tobyyu.arlecchinowallpaper.DuoStatusTests" android:targetPackage="com.tobyyu.arlecchinowallpaper"/>
 <instrumentation android:name="com.tobyyu.arlecchinowallpaper.WallpaperPlaybackTests" android:targetPackage="com.tobyyu.arlecchinowallpaper"/>
 <instrumentation android:name="com.tobyyu.arlecchinowallpaper.NotificationTests" android:targetPackage="com.tobyyu.arlecchinowallpaper"/>
+<instrumentation android:name="com.tobyyu.arlecchinowallpaper.WidgetTests" android:targetPackage="com.tobyyu.arlecchinowallpaper"/>
 </manifest>
