@@ -4,14 +4,14 @@ An independently implemented, minimalist Android launcher with the Arlecchino cu
 
 ## Install and setup
 
-Current source builds **Android 1.22.4** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.22.4.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later.
+Current source builds **Android 1.23** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.23.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later.
 
 1. Install the APK and open **Arlecchino Home**.
 2. Tap **Choose favorites** and select your home-screen apps.
 3. Tap **Make this your home screen** and confirm Arlecchino Home in Android's home-app picker.
 4. Tap **Enable curtain wallpaper** if the wallpaper is not already active, then confirm it in the system wallpaper picker.
 
-Version 1.22.4 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
+Version 1.23 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
 
 ## Home-screen workflow
 
@@ -47,11 +47,11 @@ Enable gesture navigation in your device settings if the OS supports it for thir
 
 ## Home widgets and clock layout
 
-Open **Arlecchino settings → Home widgets → Add widget** to choose from installed widget apps, including [Minimal Widgets](https://play.google.com/store/apps/details?id=com.jndapp.minimal.widgets). Android asks you to allow binding; a provider's configuration screen opens when supplied. Widgets use the normal Android AppWidgetHost API, with live updates and saved widget IDs/order/heights. No root or Shizuku is needed. Apps may also send the launcher a standard pin-widget request, which requires your confirmation. Version 1.22.1 binds that widget to its provider before accepting the pin request. If a widget added by 1.22 shows an unavailable placeholder, tap it and choose **Choose widget again**; that old widget ID had no provider saved and must be added again.
+Open **Arlecchino settings → Home widgets → Add widget** to choose from installed widget apps, including [Minimal Widgets](https://play.google.com/store/apps/details?id=com.jndapp.minimal.widgets). Android asks you to allow binding; a provider's configuration screen opens when supplied. Widgets use the normal Android AppWidgetHost API, with live updates and saved widget IDs/order/shapes. No root or Shizuku is needed. Apps may also send the launcher a standard pin-widget request, which requires your confirmation. Version 1.22.1 binds that widget to its provider before accepting the pin request. If a widget added by 1.22 shows an unavailable placeholder, tap it and choose **Choose widget again**; that old widget ID had no provider saved and must be added again.
 
-Automatic height preserves the provider’s minimum width/height proportions as the available width grows, rather than using its minimum height unchanged. Existing manual heights are retained. Choose **Home widgets → [widget] → Height → Automatic** to reset a manual size; the slider also supports taller manual heights.
+Widgets use compact rows: **two squares side by side**, or **one rectangle across the row**. A rectangle has the same height as a square cell. Defaults follow the provider's advertised proportions. Long-press a widget and choose **Shape** to select square or rectangle, or return to Automatic. The old manual height setting is superseded by these row presets. Oversized provider content is rendered at a usable logical size and scaled down to its tile; its ordinary taps and long-press menu remain available.
 
-Long-press a widget directly on Home to open **Height**, **Move up**, **Move down**, **Configure** and **Remove**. Ordinary taps still go to the widget; dragging to scroll cancels the hold. You can also select an existing widget in **Home widgets** to resize its height, move it up/down, configure it again or remove it. Widgets use a wider area with small safe edge margins, independently of the narrower favorites app column; the actual width is reported to the provider. Widgets remain on favorites, above search/apps, and scroll with Home. Provider artwork, purchases, permissions and content remain controlled by the widget app. Install that app separately; its private widgets from another launcher are not imported.
+Long-press a widget directly on Home to open **Shape**, **Move up**, **Move down**, **Configure** and **Remove**. Dragging to scroll cancels the hold. The same options are available through **Home widgets**. Widget IDs and provider configuration are preserved when changing shape or reordering. The grid uses gesture-safe edge margins independently of the narrower favorites app column, and scrolls with Home. Provider artwork, purchases, permissions and content remain controlled by the widget app. Install that app separately; its private widgets from another launcher are not imported.
 
 Open **Arlecchino settings → Clock & home layout**, or long-press the large clock. Choose left/center/right alignment, move it above/below widgets, or adjust the top spacing (0–60% of screen height). **Remove clock and date** hides the built-in clock/date group; the same settings entry becomes **Add clock and date back**. **Reset clock layout** restores the default. The compact Duo status clock is controlled separately by the Duo status setting.
 

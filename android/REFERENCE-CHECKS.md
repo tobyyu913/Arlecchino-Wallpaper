@@ -242,3 +242,10 @@ Also corrected size reporting: Android’s [AppWidgetHostView implementation](ht
 A custom native host view detects holds even over clickable RemoteViews children. It cancels the child's click before opening the existing widget options menu, with haptic feedback. Movement, system cancellation and detachment cancel the pending hold; accessibility long-click is supported. The menu includes height, reorder, configure and remove.
 
 Native interaction tests passed for long holds over clickable children, ordinary taps, movement/cancellation and accessibility activation. The native widget suite also opened the real options menu and removed the widget through its Remove item, verifying host ID deletion.
+
+
+### Compact widget grid, 1.23
+
+Widgets use two square cells per row, with rectangular widgets spanning both columns at the same cell height. Row packing preserves widget order and leaves a lone square half-width. Provider proportions choose the default span; the long-press Shape menu overrides it per widget. These presets supersede older manual-height preferences. Provider content that exceeds tile dimensions is measured at a sufficient logical size and scaled down, with logical sizing sent to the provider and normal Android transformed hit testing. Widget IDs/configuration are retained.
+
+Grid instrumentation checks paired squares, rectangles and odd trailing squares at phone/tablet widths, alongside normal taps/long-press/cancel behavior. Native widget tests also check shape persistence and scaling of oversized provider content.
