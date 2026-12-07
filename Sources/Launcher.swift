@@ -372,10 +372,27 @@ final class LauncherWindow: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+enum LauncherDisplayPolicy {
+    static func allows(enabled: Bool, builtIn: Bool, internalDisplays: Bool, externalDisplays: Bool) -> Bool {
+        enabled && (builtIn ? internalDisplays : externalDisplays)
+    }
+}
+
 final class DesktopLauncher {
     let model = LauncherModel()
     lazy var panelModel = LauncherModel(music: model.music)
     var windows: [LauncherWindow] = []
+    private var desktopDisplayIDs: [UInt32] = []
+    private var enabled: Bool { UserDefaults.standard.bool(forKey: "launcherEnabled") }
+    private func displayID(_ screen: NSScreen) -> UInt32 {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
+    func allows(_ screen: NSScreen) -> Bool {
+        LauncherDisplayPolicy.allows(enabled: enabled, builtIn: CGDisplayIsBuiltin(displayID(screen)) != 0,
+            internalDisplays: UserDefaults.standard.object(forKey: "launcherInternalDisplays") as? Bool ?? true,
+            externalDisplays: UserDefaults.standard.bool(forKey: "launcherExternalDisplays"))
+    }
+    private var allowedScreens: [NSScreen] { NSScreen.screens.filter { allows($0) } }
     private var edgeTimer: Timer?
     private var edgeGate = LauncherEdgeGate()
     private var departureGate = LauncherDepartureGate()
@@ -391,18 +408,20 @@ final class DesktopLauncher {
         }
     }
     var canSummon: Bool {
+        guard enabled else { return false }
         let frontmost = frontmostBundle()
         if frontmost == Bundle.main.bundleIdentifier, summonedWindow?.isVisible == true, summonedWindow?.isDismissing == true { return true }
         return LauncherSummonPolicy.allows(frontmost: frontmost, ownBundle: Bundle.main.bundleIdentifier)
     }
     func startEdgeTrigger() {
         stopEdgeTrigger()
+        guard enabled else { return }
         for (name, tracking) in [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)] {
             menuObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.menuTracking = tracking })
         }
         let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
             guard let self else { return }
-            let screens = NSScreen.screens
+            let screens = self.allowedScreens
             let point = NSEvent.mouseLocation
             let now = ProcessInfo.processInfo.systemUptime
             if let window = self.summonedWindow, window.isVisible && window.presentation.summoned,
@@ -433,13 +452,24 @@ final class DesktopLauncher {
         departureGate = LauncherDepartureGate()
     }
     func rebuild(locked: Bool = false) {
-        windows.forEach { $0.close() }; windows.removeAll()
-        guard !locked, UserDefaults.standard.bool(forKey: "launcherEnabled") else { return }
-        for screen in NSScreen.screens { windows.append(LauncherWindow(screen: screen, model: model)) }
+        windows.forEach { $0.close() }; windows.removeAll(); desktopDisplayIDs.removeAll()
+        summonedWindow?.close(); summonedWindow = nil
+        edgeGate = LauncherEdgeGate(); departureGate = LauncherDepartureGate()
+        if !enabled { stopEdgeTrigger() }
+        guard !locked, enabled else { return }
+        if edgeTimer == nil { startEdgeTrigger() }
+        for screen in allowedScreens {
+            windows.append(LauncherWindow(screen: screen, model: model))
+            desktopDisplayIDs.append(displayID(screen))
+        }
     }
     func updateFrames() {
-        guard windows.count == NSScreen.screens.count else { rebuild(locked: appDelegate.locked); return }
-        for (window, screen) in zip(windows, NSScreen.screens) {
+        let screens = allowedScreens
+        guard !appDelegate.locked, desktopDisplayIDs == screens.map({ displayID($0) }) else { rebuild(locked: appDelegate.locked); return }
+        if let panel = summonedWindow, !screens.contains(where: { LauncherWindow.launcherFrame($0) == panel.restingFrame }) {
+            panel.close(); summonedWindow = nil
+        }
+        for (window, screen) in zip(windows, screens) {
             let frame = LauncherWindow.launcherFrame(screen)
             window.restingFrame = frame
             if window.frame != frame && !window.isTransitioning { window.setFrame(frame, display: true) }
@@ -458,7 +488,7 @@ final class DesktopLauncher {
     }
     func reveal(on screen: NSScreen? = nil) {
         guard !appDelegate.locked, canSummon else { return }
-        guard let screen = screen ?? NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+        guard let screen = screen ?? NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main, allows(screen) else { return }
         if panelModel.apps.map({ $0.id + $0.name }) != model.apps.map({ $0.id + $0.name }) { panelModel.apps = model.apps }
         panelModel.icons = model.icons
         model.refresh()

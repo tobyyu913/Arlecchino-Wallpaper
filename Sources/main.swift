@@ -94,6 +94,8 @@ typealias StoredState<Value> = SwiftUI.State<Value>
 
 struct Preferences: View {
     @AppStorage("launcherEnabled") var launcherEnabled = true
+    @AppStorage("launcherInternalDisplays") var launcherInternalDisplays = true
+    @AppStorage("launcherExternalDisplays") var launcherExternalDisplays = false
     @AppStorage("launcherEdgeTrigger") var launcherEdgeTrigger = true
     @AppStorage("launcherOriginalIcons") var launcherOriginalIcons = false
     @AppStorage("trigger") var trigger = "both"
@@ -103,12 +105,15 @@ struct Preferences: View {
     @StoredState var login = SMAppService.mainApp.status == .enabled
     @StoredState var message = ""
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 18) {
             Text("Arlecchino Wallpaper").font(.largeTitle.bold())
             Text("Your own little theatre, behind the desktop.").foregroundStyle(.secondary)
             Divider()
-            Toggle("Show desktop launcher", isOn: $launcherEnabled).onChange(of: launcherEnabled) { appDelegate.launcher.rebuild(locked: appDelegate.locked) }
-            Toggle("Summon at the left screen edge", isOn: $launcherEdgeTrigger)
+            Toggle("Enable launcher", isOn: $launcherEnabled).onChange(of: launcherEnabled) { appDelegate.launcher.rebuild(locked: appDelegate.locked) }
+            Toggle("Launcher on built-in display", isOn: $launcherInternalDisplays).disabled(!launcherEnabled).onChange(of: launcherInternalDisplays) { appDelegate.launcher.rebuild(locked: appDelegate.locked) }
+            Toggle("Launcher on external displays", isOn: $launcherExternalDisplays).disabled(!launcherEnabled).onChange(of: launcherExternalDisplays) { appDelegate.launcher.rebuild(locked: appDelegate.locked) }
+            Toggle("Summon at the left screen edge", isOn: $launcherEdgeTrigger).disabled(!launcherEnabled)
             Toggle("Use original application icons", isOn: $launcherOriginalIcons).onChange(of: launcherOriginalIcons) { appDelegate.launcher.model.icons = launcherOriginalIcons }
             Text("Right-click apps to edit favorites. Drag the alphabet to browse. Show / hide launcher: ⌃⌥⌘ L").font(.caption).foregroundStyle(.secondary)
             MusicConnectionSettings(music: appDelegate.launcher.model.music)
@@ -152,7 +157,8 @@ struct Preferences: View {
                 Button("Quit app") { NSApp.terminate(nil) }
             }
             Text("The opening plays once; the face and hair then move in a seamless, silent loop. The curtain appears after macOS unlocks, not on the secure lock screen.").font(.caption).foregroundStyle(.secondary)
-        }.padding(26).frame(width: 470)
+        }.padding(26)
+        }.frame(width: 470, height: min(780, (NSScreen.main?.visibleFrame.height ?? 860) - 80))
     }
 }
 
@@ -183,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        UserDefaults.standard.register(defaults: ["trigger": "both", "closeKey": "q", "lockBackground": "black", "displayLayout": "character", "launcherEnabled": true, "launcherEdgeTrigger": true])
+        UserDefaults.standard.register(defaults: ["trigger": "both", "closeKey": "q", "lockBackground": "black", "displayLayout": "character", "launcherEnabled": true, "launcherInternalDisplays": true, "launcherExternalDisplays": false, "launcherEdgeTrigger": true])
         buildMenu()
         launcher.model.music.shouldPoll = { [weak self] in
             guard let self else { return false }
@@ -471,7 +477,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 model.favorites = originalFavorites; model.save()
             }
             model.section = "★"
-            let layout = launcher.windows.count == NSScreen.screens.count && launcher.windows.allSatisfy { $0.frame.height > 100 && $0.level.rawValue < NSWindow.Level.normal.rawValue }
+            let layout = launcher.windows.count == NSScreen.screens.filter { launcher.allows($0) }.count && launcher.windows.allSatisfy { $0.frame.height > 100 && $0.level.rawValue < NSWindow.Level.normal.rawValue }
             if let view = launcher.windows.first?.contentView,
                let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                 view.cacheDisplay(in: view.bounds, to: bitmap)

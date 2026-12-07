@@ -4,7 +4,7 @@ Native Arlecchino curtain wallpapers for macOS and Android.
 
 **Android:** [download Arlecchino Home](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases/tag/android-v1.23) or read the [Android instructions](android/README.md). The Android app now includes an original favorites-first launcher with a frame-driven alphabet wave, persistent search, bundled outline icons, app pop-ups/folders, optional notification previews/replies, and a no-root Duo-style live status column , over the curtain wallpaper. The curtain opens once on screen-on, then holds the open frame; it has no middle loop or closing action. Earlier wallpaper-only builds remain in previous releases.
 
-The macOS version combines the Arlecchino curtain animation with an optional favorites-first desktop launcher. Search installed applications, move the cursor over the alphabet to browse without clicking; the strip bends outward into its own right-hand gutter with an enlarged letter preview, leaving app rows clickable, or swipe with two fingers over the strip to scroll with native trackpad momentum, and right-click any app to add or remove a favorite. The launcher sits beneath normal windows on every connected display.
+The macOS version combines the Arlecchino curtain animation with an optional favorites-first desktop launcher. Search installed applications, move the cursor over the alphabet to browse without clicking; the strip bends outward into its own right-hand gutter with an enlarged letter preview, leaving app rows clickable, or swipe with two fingers over the strip to scroll with native trackpad momentum, and right-click any app to add or remove a favorite. The launcher sits beneath normal windows on the built-in display by default. In Settings, enable external displays, use external displays only, or disable the launcher completely; the curtain wallpaper continues independently.
 
 The curtain opens once on launch or your chosen wake/unlock event. Face and hair movement continues in a forward/reverse loop that excludes the original video's closing frames. A global shortcut closes the curtain and leaves it shut.
 
@@ -37,7 +37,8 @@ The app is locally ad-hoc signed. This repository does not include a Developer I
 - **Control–Option–Command–L:** toggle the launcher open or closed, with native Liquid Glass on macOS 26+ (translucent material on earlier systems). Returning to the desktop restores its dark background. Escape dismisses it; the shortcut brings it back. Selecting an app returns the launcher to the desktop layer.
 - Summoning is suppressed while Finder/the desktop or Arlecchino itself is foreground. The desktop launcher and summoned panel use separate windows and independent search/alphabet navigation, sharing favorites and music. Dismissing the summoned panel leaves the desktop launcher visible. The desktop launcher stays in its normal desktop layer; the shortcut still dismisses a summoned panel.
 - **Left screen edge:** move the cursor to the extreme left edge of a display to summon the launcher on that display. Summoning and dismissal use short fade-and-slide transitions (a fade only with Reduce Motion). The summoned launcher dismisses when the pointer leaves it after entering, with a short grace period; menus and dragging pause dismissal. A brief dwell filters accidental crossings; leave the edge before triggering it again. Disable this in Settings if desired. No Accessibility or Input Monitoring permission is needed.
-- **Show desktop launcher:** enable or hide the launcher in Settings.
+- **Enable launcher:** turn off both the desktop launcher and summoned panel, including shortcut/edge summoning, while keeping the wallpaper running.
+- **Launcher on built-in display / external displays:** choose either or both display types. External displays are off by default. The same selection applies to desktop and summoned launchers; shortcuts do not move a launcher from a blocked display onto another screen.
 - **Use original application icons:** switch between the downloaded [Minimalist Monochrome Mac Icons](https://github.com/amanchokshi/minimalist-monochrome-mac-icons) by Aman Chokshi (MIT) and original app icons. The downloaded pack uses app-specific designs; apps without a matching design retain their original icons. Pack source and license are bundled in `Resources/MinimalIcons/`.
 - Favorites are stored locally on this Mac and can be edited by right-clicking an app.
 - **Open the curtain:** wake and unlock, unlock only, wake only, or manually.
@@ -93,6 +94,10 @@ xcrun swiftc Sources/LauncherMusic.swift Tests/LauncherMusic/main.swift \
   -module-cache-path work/build/ModuleCache -framework AppKit -framework SwiftUI \
   -o work/tests/launcher-music
 work/tests/launcher-music
+xcrun swiftc Sources/LauncherMusic.swift Sources/Launcher.swift Tests/LauncherDisplays/main.swift \
+  -module-cache-path work/build/ModuleCache -framework AppKit -framework SwiftUI \
+  -o work/tests/launcher-displays
+work/tests/launcher-displays
 xcrun swiftc Sources/LauncherMusic.swift Sources/Launcher.swift Tests/LauncherWindows/main.swift \
   -module-cache-path work/build/ModuleCache -framework AppKit -framework SwiftUI \
   -o work/tests/launcher-windows

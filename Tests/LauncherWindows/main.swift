@@ -7,7 +7,7 @@ final class TestDelegate {
 let appDelegate = TestDelegate()
 let application = NSApplication.shared
 application.setActivationPolicy(.accessory)
-UserDefaults.standard.register(defaults: ["launcherEnabled": true])
+UserDefaults.standard.register(defaults: ["launcherEnabled": true, "launcherInternalDisplays": true, "launcherExternalDisplays": true])
 let launcher = DesktopLauncher(frontmostBundle: { "com.apple.Safari" })
 launcher.rebuild()
 let desktop = launcher.windows[0]
