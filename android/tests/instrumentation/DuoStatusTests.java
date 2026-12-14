@@ -25,8 +25,8 @@ public final class DuoStatusTests extends Instrumentation {
     activity=startActivitySync(new Intent(getTargetContext(),HomeActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     await(()->status().getVisibility()==View.VISIBLE&&hidden(),"Native status bar was not hidden on launcher");
     await(()->status().getContentDescription().toString().contains("Battery 55 percent"),"Live battery status missing");
-    main(()->{check(activity.checkSelfPermission(android.Manifest.permission.ACCESS_WIFI_STATE)==android.content.pm.PackageManager.PERMISSION_GRANTED,"Wi-Fi permission not normal/granted");status().performClick();});
-    main(()->check(!status().isClickable(),"Status must not open a control panel"));
+    main(()->{check(activity.checkSelfPermission(android.Manifest.permission.ACCESS_WIFI_STATE)==android.content.pm.PackageManager.PERMISSION_GRANTED,"Wi-Fi permission not normal/granted");check(status().isClickable(),"Duo status must open native Quick Settings");status().performClick();});
+    await(()->!activity.isFinishing(),"Native Quick Settings handoff must leave launcher active");
     main(()->{getTargetContext().getSharedPreferences("home",0).edit().putBoolean("duoStatus",false).apply();status().stop();});apply();
     await(()->status().getVisibility()==View.GONE&&!hidden(),"Disabling Duo did not restore normal status bar");
     main(()->{getTargetContext().getSharedPreferences("home",0).edit().putBoolean("duoStatus",true).apply();status().start();});apply();

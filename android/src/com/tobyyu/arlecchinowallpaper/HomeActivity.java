@@ -54,9 +54,14 @@ public final class HomeActivity extends Activity {
   private HomeWidgets homeWidgets;
   private MusicPlayerView musicPlayer;
   private DuoStatusView duoStatus;
+  private View navigationHandle;
+  private boolean navigationGestureStream;
+  private float navigationDownX, navigationDownY;
+  private long navigationDownTime;
   private boolean statusTouchStream;
   private TextView clock, date;
   private EditText search;
+  private View searchChip;
   private Alphabet rail;
   private FrameLayout gestureLayer;
   private ScrollView gestureScroll;
@@ -66,7 +71,7 @@ public final class HomeActivity extends Activity {
   private boolean all, searching, dead, registered, showIcons = true;
   private int generation, topInset, bottomInset, edgePointer = -1;
   private int gestureLeft, gestureRight, gestureBottom;
-  private boolean systemGestureStream, widgetTouchStream;
+  private boolean systemGestureStream, widgetTouchStream, searchChipTouchStream;
   private Object backCallback;
   private float downX, downY;
   private Row downRow;
@@ -164,6 +169,7 @@ public final class HomeActivity extends Activity {
   public void onCreate(Bundle state) {
     super.onCreate(state);
     prefs = getSharedPreferences("home", MODE_PRIVATE);
+    QuickSettingsAccessibilityService.recoverIfUnavailable(this);
     if (Build.VERSION.SDK_INT >= 29) {
       try {
         android.icu.text.Transliterator converter =
@@ -228,6 +234,7 @@ public final class HomeActivity extends Activity {
     date = text("", 17, INK);
     date.setPadding(dp(1), dp(1), 0, dp(8));
     TextView searchChip = text("⌕  Search apps", 17, MUTED);
+    this.searchChip = searchChip;
     searchChip.setGravity(Gravity.CENTER_VERTICAL);
     searchChip.setPadding(dp(14), 0, dp(14), 0);
     searchChip.setBackground(background(0x75201820, 18));
@@ -322,9 +329,25 @@ public final class HomeActivity extends Activity {
     sp.leftMargin = dp(40);
     sp.rightMargin = dp(40);
     root.addView(search, sp);
-    duoStatus = new DuoStatusView(this, this::settings);
-    FrameLayout.LayoutParams initialStatusParams = new FrameLayout.LayoutParams(dp(56), dp(84), Gravity.TOP | Gravity.RIGHT);
+    duoStatus = new DuoStatusView(this, this::settings, this::openNativeQuickSettings);
+    FrameLayout.LayoutParams initialStatusParams = new FrameLayout.LayoutParams(dp(80), dp(120), Gravity.TOP | Gravity.RIGHT);
     root.addView(duoStatus, initialStatusParams);
+    navigationHandle = new View(this) {
+      private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+      @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        float width = dp(34), height = dp(4);
+        float cx = getWidth() / 2f, cy = getHeight() - dp(9);
+        paint.setColor(0xFFF8F4F1);
+        paint.setAlpha(Math.round(220 * getAlpha()));
+        canvas.drawRoundRect(cx - width / 2, cy - height / 2, cx + width / 2,
+            cy + height / 2, height / 2, height / 2, paint);
+      }
+    };
+    navigationHandle.setContentDescription("Navigation handle. Swipe up for Home, swipe up and hold for Recents, or swipe in from a side for Back.");
+    navigationHandle.setVisibility(View.GONE);
+    root.addView(navigationHandle,
+        new FrameLayout.LayoutParams(-1, dp(36), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
     search.addTextChangedListener(
         new TextWatcher() {
           public void beforeTextChanged(CharSequence s, int a, int c, int f) {}
@@ -368,11 +391,13 @@ public final class HomeActivity extends Activity {
       }
       FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) search.getLayoutParams();
       p.topMargin = topInset + dp(14);
-      p.rightMargin = prefs.getBoolean("duoStatus", true) ? Math.max(dp(40), dp(74) + gestureRight) : dp(40);
+      p.rightMargin = prefs.getBoolean("duoStatus", true) ? Math.max(dp(96), dp(88) + gestureRight) : dp(40);
       search.setLayoutParams(p);
+      int statusSpace = 0;
       list.setPadding(
-          0, topInset + (searching ? dp(84) : 0),
-          0, Math.max(Math.max(bottomInset, gestureBottom), ime) + dp(24));
+          0, searching ? topInset + dp(84) : 0,
+          0, Math.max(Math.max(bottomInset, gestureBottom), ime)
+              + (customNavigationGesturesActive() ? dp(56) : dp(24)));
       applyHeaderMargins();
       if (adapter != null) adapter.notifyDataSetChanged();
       FrameLayout.LayoutParams statusParams = (FrameLayout.LayoutParams)duoStatus.getLayoutParams();
@@ -423,19 +448,25 @@ public final class HomeActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    QuickSettingsAccessibilityService.setHomeActive(true);
+    ui.postDelayed(() -> {
+      if (!dead && hasWindowFocus()) QuickSettingsAccessibilityService.setHomeActive(true);
+    }, 500);
+    resetNavigationPreview(false);
     updateClock();
     if (homeWidgets != null) homeWidgets.start();
     if (root != null) root.requestApplyInsets();
     if (duoStatus != null) { applyStatusBarMode(); if (prefs.getBoolean("duoStatus", true)) duoStatus.start(); }
+    maybePromptHyperOsNavigation();
     if (musicPlayer != null) musicPlayer.start();
     if (adapter != null) adapter.notifyDataSetChanged();
   }
 
   @Override
   protected void onPause() {
+    QuickSettingsAccessibilityService.setHomeActive(false);
     settleNavigationTransition();
     if (duoStatus != null) duoStatus.stop();
-    setNativeStatusBarHidden(false);
     if (musicPlayer != null) musicPlayer.stop();
     super.onPause();
   }
@@ -728,7 +759,29 @@ public final class HomeActivity extends Activity {
   }
 
   private void sheet(String title, List<String> labels, java.util.function.IntConsumer action) {
-    final Dialog dialog = new Dialog(this);
+    final Dialog dialog = new Dialog(this) {
+      float gestureX, gestureY;
+      boolean trackingGesture;
+      @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        int kind = event.getActionMasked();
+        float x = event.getRawX(), y = event.getRawY();
+        android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+        if (kind == MotionEvent.ACTION_DOWN) {
+          gestureX = x; gestureY = y;
+          trackingGesture = customNavigationGesturesActive()
+              && (x < dp(26) || x > metrics.widthPixels - dp(26)
+                  || y > metrics.heightPixels - dp(36));
+        } else if (trackingGesture && kind == MotionEvent.ACTION_UP) {
+          trackingGesture = false;
+          float dx = x - gestureX, dy = y - gestureY;
+          boolean side = (gestureX < dp(26) || gestureX > metrics.widthPixels - dp(26))
+              && Math.abs(dx) > dp(48) && Math.abs(dx) > Math.abs(dy);
+          boolean bottom = gestureY > metrics.heightPixels - dp(36) && dy < -dp(52);
+          if (side || bottom) { dismiss(); return true; }
+        } else if (kind == MotionEvent.ACTION_CANCEL) trackingGesture = false;
+        return super.dispatchTouchEvent(event);
+      }
+    };
     LinearLayout body = new LinearLayout(this);
     body.setOrientation(LinearLayout.VERTICAL);
     body.setPadding(dp(24), dp(18), dp(24), dp(20));
@@ -742,6 +795,11 @@ public final class HomeActivity extends Activity {
     TextView heading = text(title, 24, INK);
     heading.setPadding(0, 0, 0, dp(14));
     body.addView(heading);
+    TextView close = text("Close", 16, INK);
+    close.setGravity(Gravity.CENTER);
+    close.setMinHeight(dp(44));
+    close.setOnClickListener(v -> dialog.dismiss());
+    body.addView(close);
     ScrollView scroll = new ScrollView(this);
     LinearLayout items = new LinearLayout(this);
     items.setOrientation(LinearLayout.VERTICAL);
@@ -1187,17 +1245,35 @@ public final class HomeActivity extends Activity {
             "Music player",
             "Duo status bar: " + (prefs.getBoolean("duoStatus", true) ? "on" : "off"),
             "Home widgets",
-            "Clock & home layout");
+            "Clock & home layout",
+            "Arlecchino full-screen gestures: " + (prefs.getBoolean("fullScreenControls", true) ? "on" : "off"),
+            "Dual SIM signal access");
     sheet(
         "Arlecchino settings",
         labels,
         n -> {
           switch (n) {
+            case 15:
+              if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{android.Manifest.permission.READ_PHONE_STATE}, 752);
+              else
+                Toast.makeText(this, "Dual SIM signal access enabled", Toast.LENGTH_SHORT).show();
+              break;
             case 12:
               homeWidgets.menu();
               break;
             case 13:
               clockSettings();
+              break;
+            case 14:
+              boolean gesturesEnabled = !prefs.getBoolean("fullScreenControls", true);
+              prefs.edit().putBoolean("fullScreenControls", gesturesEnabled).apply();
+              QuickSettingsAccessibilityService.featureChanged(this, gesturesEnabled);
+              applyStatusBarMode();
+              if (gesturesEnabled && !QuickSettingsAccessibilityService.isConnected())
+                requestSystemActionAccess("Enable Arlecchino system actions to use its own Home, Recents and Back gestures.");
+              else if (gesturesEnabled && !QuickSettingsAccessibilityService.hasSecureSettingsPermission(this))
+                requestNavigationSettingsGrant();
               break;
             case 0:
               chooseFavorites();
@@ -1260,20 +1336,151 @@ public final class HomeActivity extends Activity {
         });
   }
 
+  private void openNativeQuickSettings() {
+    if (QuickSettingsAccessibilityService.openQuickSettings()) return;
+    new AlertDialog.Builder(this)
+        .setTitle("Enable Quick Settings access")
+        .setMessage("Android requires an Accessibility Service to open its system Quick Settings panel. Arlecchino's service only invokes requested Android system actions; it does not read screen content or perform gestures.")
+        .setPositiveButton("Open Accessibility settings", (d,w) -> {
+          try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+          catch (RuntimeException e) { Toast.makeText(this, "Accessibility settings could not be opened", Toast.LENGTH_LONG).show(); }
+        })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
+  private boolean customNavigationGesturesActive() {
+    return prefs != null && prefs.getBoolean("fullScreenControls", true)
+        && QuickSettingsAccessibilityService.isConnected();
+  }
+
+  private void maybePromptHyperOsNavigation() {
+    if (prefs == null || !prefs.getBoolean("fullScreenControls", true)) return;
+    if (!QuickSettingsAccessibilityService.isConnected()) {
+      if (!prefs.getBoolean("navigationServicePrompted", false)) {
+        prefs.edit().putBoolean("navigationServicePrompted", true).apply();
+        requestSystemActionAccess("Enable Arlecchino system actions to use its own Home, Recents and Back gestures.");
+      }
+    } else if (!QuickSettingsAccessibilityService.hasSecureSettingsPermission(this)
+        && !prefs.getBoolean("navigationGrantPrompted", false)) {
+      prefs.edit().putBoolean("navigationGrantPrompted", true).apply();
+      requestNavigationSettingsGrant();
+    }
+  }
+
+  private void requestNavigationSettingsGrant() {
+    new AlertDialog.Builder(this)
+        .setTitle("Hide system navigation buttons")
+        .setMessage("To hide HyperOS's three-button bar in every app, Arlecchino needs the ADB-grantable WRITE_SECURE_SETTINGS permission. It is not root. Run this once from your computer:\n\nadb shell pm grant com.tobyyu.arlecchinowallpaper android.permission.WRITE_SECURE_SETTINGS\n\nArlecchino restores your previous navigation mode when you turn its gestures off or disable its Accessibility Service.")
+        .setPositiveButton("Open Accessibility settings", (d,w) -> {
+          try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+          catch (RuntimeException ignored) {}
+        })
+        .setNegativeButton("Later", null)
+        .show();
+  }
+
+  private void updateNavigationPreview(float x, float y) {
+    if (root == null) return;
+    float dx = x - navigationDownX;
+    float dy = y - navigationDownY;
+    boolean fromBottom = navigationDownY >= root.getHeight() - dp(36);
+    float progress;
+    if (!fromBottom) {
+      progress = Math.max(0, Math.min(1, Math.abs(dx) / (float) dp(112)));
+      root.setTranslationX(Math.signum(dx) * dp(22) * progress);
+      root.setScaleX(1 - .018f * progress);
+      root.setScaleY(1 - .018f * progress);
+      root.setAlpha(1 - .025f * progress);
+    } else if (Math.abs(dx) > Math.abs(dy)) {
+      progress = Math.max(0, Math.min(1, Math.abs(dx) / (float) dp(120)));
+      root.setTranslationX(Math.signum(dx) * dp(18) * progress);
+      root.setScaleX(1 - .035f * progress);
+      root.setScaleY(1 - .035f * progress);
+      root.setAlpha(1 - .035f * progress);
+    } else {
+      progress = Math.max(0, Math.min(1, -dy / (float) dp(140)));
+      root.setTranslationY(-dp(18) * progress);
+      root.setScaleX(1 - .045f * progress);
+      root.setScaleY(1 - .09f * progress);
+      root.setAlpha(1 - .045f * progress);
+    }
+    if (navigationHandle != null) {
+      navigationHandle.setScaleX(1 + .62f * progress);
+      navigationHandle.setScaleY(1 + .34f * progress);
+      navigationHandle.setTranslationX(fromBottom && Math.abs(dx) > Math.abs(dy)
+          ? dx * .12f : 0);
+      navigationHandle.setTranslationY(fromBottom && Math.abs(dy) >= Math.abs(dx)
+          ? -dp(13) * progress : 0);
+      navigationHandle.setAlpha(.72f + .28f * progress);
+    }
+  }
+
+  private void resetNavigationPreview(boolean animate) {
+    if (root == null) return;
+    root.animate().cancel();
+    if (animate) {
+      root.animate().translationX(0).translationY(0).scaleX(1).scaleY(1).alpha(1)
+          .setDuration(230).setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f))
+          .start();
+    } else {
+      root.setTranslationX(0); root.setTranslationY(0);
+      root.setScaleX(1); root.setScaleY(1); root.setAlpha(1);
+    }
+    if (navigationHandle != null) {
+      navigationHandle.animate().cancel();
+      if (animate) {
+        navigationHandle.animate().translationX(0).translationY(0).scaleX(1).scaleY(1)
+            .alpha(1).setDuration(210)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f)).start();
+      } else {
+        navigationHandle.setTranslationX(0); navigationHandle.setTranslationY(0);
+        navigationHandle.setScaleX(1); navigationHandle.setScaleY(1); navigationHandle.setAlpha(1);
+      }
+    }
+  }
+
+  private boolean performNavigationAction(int action) {
+    if (QuickSettingsAccessibilityService.performSystemAction(action)) return true;
+    applyStatusBarMode();
+    requestSystemActionAccess("Full-screen gestures need Arlecchino's optional Accessibility Service to invoke Android's Home, Recents and Back actions.");
+    return false;
+  }
+
+  private void requestSystemActionAccess(String message) {
+    new AlertDialog.Builder(this)
+        .setTitle("Enable system gesture actions")
+        .setMessage(message + " It does not read screen content or perform gestures.")
+        .setPositiveButton("Open Accessibility settings", (d,w) -> {
+          try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+          catch (RuntimeException e) { Toast.makeText(this, "Accessibility settings could not be opened", Toast.LENGTH_LONG).show(); }
+        })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
   void applyHomeLayout() {
     if (clockBlock == null || homeWidgets == null) return;
     homeHeader.removeView(clockBlock);
     homeHeader.removeView(homeWidgets.container);
-    boolean below = prefs.getBoolean("clockBelowWidgets", false);
-    homeHeader.addView(below ? homeWidgets.container : clockBlock, 1);
-    homeHeader.addView(below ? clockBlock : homeWidgets.container, 2);
+    homeHeader.removeView(clockSpacing);
+    boolean below = prefs.getBoolean("clockBelowWidgets", true);
+    if (below) {
+      homeHeader.addView(clockSpacing, 0);
+      homeHeader.addView(homeWidgets.container, 1);
+      homeHeader.addView(clockBlock, 2);
+    } else {
+      homeHeader.addView(clockSpacing, 0);
+      homeHeader.addView(clockBlock, 1);
+      homeHeader.addView(homeWidgets.container, 2);
+    }
     clockBlock.setVisibility(prefs.getBoolean("homeClock", true) ? View.VISIBLE : View.GONE);
     int alignment = prefs.getInt("clockAlign", 0);
     clock.setGravity(alignment == 1 ? Gravity.CENTER : alignment == 2 ? Gravity.RIGHT : Gravity.LEFT);
     date.setGravity(clock.getGravity());
     clock.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
     date.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-    int percent = Math.max(0, Math.min(60, prefs.getInt("homeTopSpace", 15)));
+    int percent = Math.max(0, Math.min(60, prefs.getInt("homeTopSpace", 0)));
     clockSpacing.setLayoutParams(new LinearLayout.LayoutParams(1,
         Math.round(getResources().getDisplayMetrics().heightPixels * percent / 100f)));
     applyHeaderMargins();
@@ -1281,7 +1488,7 @@ public final class HomeActivity extends Activity {
   }
 
   int appInsetLeft() { return Math.max(dp(48), gestureLeft + dp(12)); }
-  int appInsetRight() { return Math.max(dp(64), gestureRight + dp(32)); }
+  int appInsetRight() { return Math.max(dp(88), gestureRight + dp(32)); }
   void applyHeaderMargins() {
     if (homeHeader == null || homeWidgets == null) return;
     for (int i=0;i<homeHeader.getChildCount();i++) {
@@ -1289,7 +1496,7 @@ public final class HomeActivity extends Activity {
       LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) child.getLayoutParams();
       boolean widget = child == homeWidgets.container;
       int left = widget ? Math.max(dp(12), gestureLeft + dp(4)) : appInsetLeft();
-      int right = widget ? Math.max(dp(24), gestureRight + dp(4)) : appInsetRight();
+      int right = widget ? (prefs.getBoolean("duoStatus", true) && prefs.getBoolean("clockBelowWidgets", true) ? appInsetRight() : Math.max(dp(24), gestureRight + dp(4))) : appInsetRight();
       if (params.leftMargin != left || params.rightMargin != right) {
         params.leftMargin=left; params.rightMargin=right; child.setLayoutParams(params);
       }
@@ -1300,7 +1507,7 @@ public final class HomeActivity extends Activity {
     String[] choices = {
       prefs.getBoolean("homeClock", true) ? "Remove clock and date" : "Add clock and date back",
       "Clock alignment",
-      prefs.getBoolean("clockBelowWidgets", false) ? "Move clock above widgets" : "Move clock below widgets",
+      prefs.getBoolean("clockBelowWidgets", true) ? "Move clock above widgets" : "Move clock below widgets",
       "Vertical placement",
       "Reset clock layout"
     };
@@ -1311,11 +1518,11 @@ public final class HomeActivity extends Activity {
             .setSingleChoiceItems(new String[]{"Left", "Center", "Right"}, prefs.getInt("clockAlign", 0), (d,w) -> {
               prefs.edit().putInt("clockAlign", w).apply(); applyHomeLayout(); d.dismiss();
             }).setNegativeButton("Cancel",null).show();
-      } else if (n == 2) prefs.edit().putBoolean("clockBelowWidgets", !prefs.getBoolean("clockBelowWidgets", false)).apply();
+      } else if (n == 2) prefs.edit().putBoolean("clockBelowWidgets", !prefs.getBoolean("clockBelowWidgets", true)).apply();
       else if (n == 3) {
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
-        TextView value = text("Top space: " + prefs.getInt("homeTopSpace",15) + "%",16,INK);
-        SeekBar slider = new SeekBar(this); slider.setMax(60); slider.setProgress(prefs.getInt("homeTopSpace",15));
+        TextView value = text("Top space: " + prefs.getInt("homeTopSpace",0) + "%",16,INK);
+        SeekBar slider = new SeekBar(this); slider.setMax(60); slider.setProgress(prefs.getInt("homeTopSpace",0));
         box.addView(value); box.addView(slider);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
           public void onStartTrackingTouch(SeekBar v) {} public void onStopTrackingTouch(SeekBar v) {}
@@ -1505,13 +1712,22 @@ public final class HomeActivity extends Activity {
 
   private void applyStatusBarMode() {
     boolean enabled = prefs.getBoolean("duoStatus", true);
+    boolean gestures = customNavigationGesturesActive();
     duoStatus.setVisibility(enabled ? View.VISIBLE : View.GONE);
-    setNativeStatusBarHidden(enabled);
-    root.post(() -> { if (!dead && hasWindowFocus()) setNativeStatusBarHidden(prefs.getBoolean("duoStatus", true)); });
+    navigationHandle.setVisibility(gestures ? View.VISIBLE : View.GONE);
+    navigationHandle.setScaleX(1);
+    navigationHandle.setTranslationY(0);
+    navigationHandle.setAlpha(1);
+    setNativeSystemBars(enabled, gestures);
+    root.post(() -> { if (!dead && hasWindowFocus()) {
+      boolean active = customNavigationGesturesActive();
+      navigationHandle.setVisibility(active ? View.VISIBLE : View.GONE);
+      setNativeSystemBars(prefs.getBoolean("duoStatus", true), active);
+    }});
   }
 
-  private void setNativeStatusBarHidden(boolean hidden) {
-    if (hidden) {
+  private void setNativeSystemBars(boolean statusHidden, boolean navigationHidden) {
+    if (statusHidden) {
       getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
       getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
     } else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -1519,15 +1735,30 @@ public final class HomeActivity extends Activity {
       WindowInsetsController controller = getWindow().getInsetsController();
       if (controller != null) {
         controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-        if (hidden) controller.hide(WindowInsets.Type.statusBars());
-        else controller.show(WindowInsets.Type.statusBars());
+        int hide = 0;
+        if (statusHidden) hide |= WindowInsets.Type.statusBars();
+        if (navigationHidden) hide |= WindowInsets.Type.navigationBars();
+        if (hide != 0) controller.hide(hide);
+        int show = 0;
+        if (!statusHidden) show |= WindowInsets.Type.statusBars();
+        if (!navigationHidden) show |= WindowInsets.Type.navigationBars();
+        if (show != 0) controller.show(show);
       }
+    } else {
+      int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+          | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+      if (statusHidden) flags |= View.SYSTEM_UI_FLAG_FULLSCREEN;
+      if (navigationHidden) flags |= View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
+      getWindow().getDecorView().setSystemUiVisibility(flags);
     }
   }
 
   @Override public void onWindowFocusChanged(boolean focus) {
     super.onWindowFocusChanged(focus);
-    if (focus && duoStatus != null) applyStatusBarMode();
+    if (focus) {
+      QuickSettingsAccessibilityService.setHomeActive(true);
+      if (duoStatus != null) applyStatusBarMode();
+    } else QuickSettingsAccessibilityService.setHomeActive(false);
   }
 
   private void settleNavigationTransition() {
@@ -1544,6 +1775,14 @@ public final class HomeActivity extends Activity {
     edgeGesture = false; edgePointer = -1; intercepted = false; systemGestureStream = false;
   }
 
+  private void handNavigationGestureToAlphabet(MotionEvent event) {
+    navigationGestureStream = false;
+    edgeGesture = true;
+    edgePointer = event.getPointerId(0);
+    rail.touch(navigationDownX, navigationDownY, MotionEvent.ACTION_DOWN);
+    rail.touch(event.getX(), event.getY(), MotionEvent.ACTION_MOVE);
+  }
+
   @Override
   public boolean dispatchTouchEvent(MotionEvent e) {
     if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
@@ -1552,21 +1791,96 @@ public final class HomeActivity extends Activity {
       intercepted = false;
       statusTouchStream = duoStatus != null && duoStatus.getVisibility() == View.VISIBLE
           && downX >= duoStatus.getLeft() && downX < duoStatus.getRight() && downY >= duoStatus.getTop() && downY < duoStatus.getBottom();
+      boolean fullScreen = customNavigationGesturesActive();
+      // The accessibility strip handles the bottom only after its reveal swipe.
+      boolean bottomNavigation = false;
+      boolean edgeNavigation = fullScreen && downY >= dp(72)
+          && downY < root.getHeight() - dp(36)
+          && (downX < dp(26) || downX >= root.getWidth() - dp(26));
+      navigationGestureStream = bottomNavigation || edgeNavigation;
+      if (navigationGestureStream) {
+        navigationDownX = downX;
+        navigationDownY = downY;
+        navigationDownTime = SystemClock.uptimeMillis();
+        root.animate().cancel();
+        root.setTranslationX(0); root.setTranslationY(0);
+        root.setScaleX(1); root.setScaleY(1); root.setAlpha(1);
+        root.setPivotX(root.getWidth() / 2f); root.setPivotY(root.getHeight());
+        if (navigationHandle != null) {
+          navigationHandle.animate().cancel();
+          navigationHandle.setTranslationX(0); navigationHandle.setTranslationY(0);
+          navigationHandle.setScaleX(1); navigationHandle.setScaleY(1);
+          navigationHandle.setAlpha(1);
+        }
+        return true;
+      }
       systemGestureStream = downY < topInset || NavigationZones.systemStart(downX, downY, root.getWidth(), root.getHeight(), gestureLeft, gestureRight, Math.max(bottomInset, gestureBottom));
+      boolean alphabetStart = !searching && !statusTouchStream && !systemGestureStream
+          && NavigationZones.alphabetStart(downX, downY, root.getWidth(), root.getHeight(),
+              gestureLeft, gestureRight, Math.max(bottomInset, gestureBottom), dp(20), dp(48));
       android.graphics.Rect widgetBounds = new android.graphics.Rect();
-      widgetTouchStream = homeWidgets != null && homeWidgets.container.getGlobalVisibleRect(widgetBounds)
+      widgetTouchStream = !alphabetStart && homeWidgets != null
+          && homeWidgets.container.getGlobalVisibleRect(widgetBounds)
           && widgetBounds.contains((int)e.getRawX(), (int)e.getRawY());
+      android.graphics.Rect searchBounds = new android.graphics.Rect();
+      searchChipTouchStream = searchChip != null
+          && searchChip.getGlobalVisibleRect(searchBounds)
+          && searchBounds.contains((int)e.getRawX(), (int)e.getRawY());
       downRow = null;
       int rowPosition =
           list.pointToPosition((int) e.getX() - list.getLeft(), (int) e.getY() - list.getTop())
               - list.getHeaderViewsCount();
       if (rowPosition >= 0 && rowPosition < rows.size()) downRow = rows.get(rowPosition);
-      edgeGesture = !searching && !statusTouchStream && !widgetTouchStream && !systemGestureStream && NavigationZones.alphabetStart(downX, downY, root.getWidth(), root.getHeight(), gestureLeft, gestureRight, Math.max(bottomInset, gestureBottom), dp(20), dp(48));
+      edgeGesture = alphabetStart;
       if (edgeGesture) {
         edgePointer = e.getPointerId(0);
         rail.touch(e.getX(), e.getY(), e.getActionMasked());
         return true;
       }
+    }
+    if (navigationGestureStream) {
+      if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+        boolean fromSide = navigationDownY < root.getHeight() - dp(36);
+        float dx = e.getX() - navigationDownX;
+        float dy = e.getY() - navigationDownY;
+        if (fromSide && Math.abs(dy) > dp(14) && Math.abs(dy) > Math.abs(dx) * 1.15f) {
+          handNavigationGestureToAlphabet(e);
+          return true;
+        }
+        updateNavigationPreview(e.getX(), e.getY());
+      } else if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+        float dx = e.getX() - navigationDownX;
+        float dy = e.getY() - navigationDownY;
+        long duration = SystemClock.uptimeMillis() - navigationDownTime;
+        boolean fromBottom = navigationDownY >= root.getHeight() - dp(36);
+        if (!fromBottom && Math.abs(dy) > dp(24) && Math.abs(dy) > Math.abs(dx) * 1.15f) {
+          handNavigationGestureToAlphabet(e);
+          rail.touch(e.getX(), e.getY(), MotionEvent.ACTION_UP);
+          edgeGesture = false;
+          edgePointer = -1;
+          return true;
+        }
+        int action = -1;
+        if (!fromBottom && Math.abs(dx) > dp(48)) {
+          action = android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK;
+        } else if (fromBottom && Math.abs(dx) > dp(48) && Math.abs(dx) > Math.abs(dy)) {
+          action = android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS;
+        } else if (dy < -dp(52)) {
+          action = duration >= 220
+              ? android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS
+              : android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME;
+        } else if (fromBottom && Math.abs(dx) < dp(18) && Math.abs(dy) < dp(18)) {
+          action = android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS;
+        }
+        navigationGestureStream = false;
+        boolean systemTransition = action >= 0 && performNavigationAction(action)
+            && action == android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS;
+        if (!systemTransition) resetNavigationPreview(true);
+      } else if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+        navigationGestureStream = false;
+        resetNavigationPreview(true);
+      }
+      return true;
     }
     if (systemGestureStream || statusTouchStream || widgetTouchStream) {
       if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) { systemGestureStream = false; statusTouchStream = false; widgetTouchStream = false; }
@@ -1611,6 +1925,7 @@ public final class HomeActivity extends Activity {
     if (!intercepted
         && !all
         && !searching
+        && !searchChipTouchStream
         && (downRow == null || (downRow.app == null && downRow.folder == null))
         && e.getActionMasked() == MotionEvent.ACTION_MOVE) {
       float dy = e.getY() - downY, dx = e.getX() - downX;
@@ -1629,6 +1944,8 @@ public final class HomeActivity extends Activity {
           || e.getActionMasked() == MotionEvent.ACTION_CANCEL) intercepted = false;
       return true;
     }
+    if (e.getActionMasked() == MotionEvent.ACTION_UP
+        || e.getActionMasked() == MotionEvent.ACTION_CANCEL) searchChipTouchStream = false;
     return super.dispatchTouchEvent(e);
   }
 

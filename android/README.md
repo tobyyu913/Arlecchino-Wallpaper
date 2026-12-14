@@ -4,14 +4,16 @@ An independently implemented, minimalist Android launcher with the Arlecchino cu
 
 ## Install and setup
 
-Current source builds **Android 1.23** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.23.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later.
+Current source builds **Android 1.71** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.71.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later.
 
 1. Install the APK and open **Arlecchino Home**.
 2. Tap **Choose favorites** and select your home-screen apps.
 3. Tap **Make this your home screen** and confirm Arlecchino Home in Android's home-app picker.
 4. Tap **Enable curtain wallpaper** if the wallpaper is not already active, then confirm it in the system wallpaper picker.
 
-Version 1.23 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
+Version 1.71 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
+
+The Duo status glyph uses artwork from [Apple Support's iPhone status icon guide](https://support.apple.com/guide/iphone/learn-the-meaning-of-iphone-status-icons-iphef7bb57dc/ios). The battery arc reflects the live battery percentage. The four lower dots show Android media volume. On mobile data, the upper bars show the data SIM. Choose Dual SIM signal access in launcher settings to enable readings for the lower row. Dim segments indicate unavailable or inactive signal.
 
 ## Home-screen workflow
 
@@ -33,17 +35,19 @@ This is an independent implementation of the free-version workflow, with additio
 
 Enabled by default on the launcher: a small clock above a circular battery ring, Wi-Fi arcs and cellular dots. Long-press it for launcher settings. On mobile data the center displays 5G, 4G, 3G or 2G from the reported radio/display information. Unknown generations show DATA, and disconnected radios show a dash instead of empty Wi-Fi arcs. Use **Arlecchino settings → Duo status bar** to restore the normal Android status bar.
 
-This is an independent Android rendering based on Apple's published iPhone Duo layout. It lives inside the launcher window, with no root, accessibility service or draw-over-other-apps permission. The normal status bar is hidden while this launcher is visible; other apps keep their own normal system bars. Android can temporarily reveal its bar for a top-edge swipe or system alert. This does not replace the lock-screen status bar or system Quick Settings.
+The built-in Duo status display uses artwork from Apple's published iPhone Duo guide. It lives inside the launcher window and does not require root, an accessibility service, or draw-over-other-apps permission. The normal status bar is hidden while this launcher is visible; other apps keep their own normal system bars. Android can temporarily reveal its bar for a top-edge swipe or system alert. This does not replace the lock-screen status bar or system Quick Settings.
 
 Battery, charging, battery-saver, Wi-Fi and cellular readings update while Home is visible. Network/Wi-Fi and Android 13+ basic cellular-state access use normal install-time permissions. No dangerous phone-state or location permission is requested, and no network requests are sent. Android's display-info callback handles 5G NSA branding over LTE where available. The active data SIM is selected when Home resumes. Unknown/unsupported readings stay unavailable rather than inventing a generation. Listeners stop when Home goes into the background.
 
-The status column is read-only. The expanded control panel and Shizuku integration were removed in version 1.19. Long-press the status column to open launcher settings.
+The status column is read-only. The expanded control panel and Shizuku integration were removed in version 1.19. Long-press the status column to open launcher settings. Tap the status display to open Android’s native Quick Settings panel. Android requires Arlecchino’s optional Accessibility Service for that global system action. The same service handles the full-screen navigation strips described below. It receives foreground package changes only to avoid covering the keyboard; it cannot read window contents or typed text.
 
 ## Android navigation gestures
 
-The launcher reserves Android's reported side and bottom gesture regions for Back, Home and Recents, and moves its alphabet touch bands inward. System-canceled drags settle to a stable list; returning Home refreshes the insets. Android 13+ uses the platform Back callback, with legacy Back retained on older releases. Only the status bar is hidden; the system navigation bar/gesture handle remains under Android's control.
+**Arlecchino full-screen gestures** are on by default. On Home, swipe up from the bottom edge for Home or hold for 220 ms for Recents. In other apps, first swipe up from the bottom edge to reveal the handle, then swipe up for Home or hold for Recents. Swipe inward from either side for Back. Arlecchino's Accessibility Service watches narrow touch strips and does not read window contents. On Xiaomi/HyperOS it keeps the system in Gestures mode and provides its own actions in other apps as well as Home. The bottom strip pauses while a keyboard is open; the side strips remain available. The alphabet rail remains visible just inside the narrow edge strips.
 
-Enable gesture navigation in your device settings if the OS supports it for third-party launchers. Some Xiaomi firmware restricts third-party Home/Recents gestures; an ordinary launcher cannot bypass that restriction without privileged integration. See [Niagara's explanation of system gesture restrictions](https://help.niagaralauncher.app/article/7-gesture-navigation).
+Enable **Arlecchino system actions** in Android Accessibility settings when prompted. To keep HyperOS's three-button bar hidden, grant the optional `WRITE_SECURE_SETTINGS` permission once over ADB (no root): `adb shell pm grant com.tobyyu.arlecchinowallpaper android.permission.WRITE_SECURE_SETTINGS`. While the gesture option and Accessibility Service are on, a persistent Android job rechecks navigation about once an hour and reapplies the gesture mode if HyperOS resets it. Android may defer the check during battery-saving periods. Arlecchino saves the previous navigation values and restores them when the setting is turned off or the service is disabled. If the service is force-stopped, restore navigation with `adb shell settings put secure navigation_mode 0` and `adb shell settings put global force_fsg_nav_bar 0`, then reopen Arlecchino. The service sees only foreground package changes needed to avoid covering the keyboard; it does not read screen contents or typed text.
+
+Xiaomi documents native gesture navigation as swipe up for Home, swipe up and pause for Recents, side swipe for Back, and horizontal swipe along the bottom for app switching. Arlecchino invokes Android's Home/Recents/Back actions from its strips across Home and other apps. It does not currently implement Xiaomi's horizontal quick-switch between recent apps. See [Xiaomi's full-screen gesture guide](https://www.mi.com/global/support/article/KA-33137/) and [Niagara's explanation of system gesture restrictions](https://help.niagaralauncher.app/article/7-gesture-navigation).
 
 ## Home widgets and clock layout
 

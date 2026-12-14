@@ -249,3 +249,41 @@ Native interaction tests passed for long holds over clickable children, ordinary
 Widgets use two square cells per row, with rectangular widgets spanning both columns at the same cell height. Row packing preserves widget order and leaves a lone square half-width. Provider proportions choose the default span; the long-press Shape menu overrides it per widget. These presets supersede older manual-height preferences. Provider content that exceeds tile dimensions is measured at a sufficient logical size and scaled down, with logical sizing sent to the provider and normal Android transformed hit testing. Widget IDs/configuration are retained.
 
 Grid instrumentation checks paired squares, rectangles and odd trailing squares at phone/tablet widths, alongside normal taps/long-press/cancel behavior. Native widget tests also check shape persistence and scaling of oversized provider content.
+
+
+### Native Quick Settings handoff, 1.24
+
+Duo status tap invokes Android's `AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS`. Android reserves this action for an AccessibilityService and requires the user to explicitly enable it in Settings. The service declares no view-tree retrieval and no gesture capability; it only exposes the Quick Settings global action. If disabled, tapping explains the requirement and links to Accessibility Settings. No custom control panel is built or displayed. Physical phone verification of the shade action requires the user to opt into the service; it was not enabled automatically.
+
+
+### Xiaomi-style full-screen launcher controls, 1.25
+
+Added a default-on setting for bottom Home/Recents and side Back navigation while Arlecchino Home is visible. It calls Android's system global actions and uses a small responsive handle; the OS navigation bar is restored whenever another app is active. The setting is reversible and fails back to the regular navigation bar if Arlecchino's explicitly enabled Accessibility Service is disconnected. The service still declares no view-tree retrieval or gesture injection capability. Xiaomi's direct horizontal app-switch gesture has no public system action, so a horizontal swipe on this handle opens Xiaomi's native Recents screen.
+
+On the connected Xiaomi 17 Pro Max running HyperOS 4.0 / Android 17, verified a short bottom swipe, held bottom swipe, tap on the bottom handle, and side swipe from an open launcher search. Home returned to Arlecchino; held swipe/tap opened `com.miui.home/.recents.RecentsActivity`; side swipe dismissed search and the keyboard. The device's system navigation mode remained unchanged. Xiaomi's documented native gesture semantics are linked in the Android README.
+
+
+### Gesture transition polish, 1.26
+
+Navigation previews now follow the finger. Side swipes offset the launcher toward the edge; upward pulls lift and scale it with the bottom handle. Canceled and Back/Home gestures ease back to full size; successful Recents retains the scaled surface until the system animation takes over. On the connected Xiaomi 17 Pro Max, verified Recents handoff, canceled-swipe recovery, and return from a side Back gesture with the launcher restored to full scale. Signed 1.26 installed and reports versionCode 35.
+
+
+### Arlecchino gestures on HyperOS, 1.28
+
+The launcher setting is explicitly labeled **Arlecchino full-screen gestures**. On HyperOS, its custom edge and bottom gesture handling requires system navigation to remain in Buttons mode because native gesture mode intercepts those screen regions first. The launcher hides the system navigation bar while Home is active, draws its own handle, and calls Android's Home/Recents/Back global actions through its enabled Accessibility Service. When another app is active, the system navigation controls return. Enabling the custom setting while native gesture mode is selected explains the Buttons requirement and links to HyperOS navigation settings; the launcher no longer tells the user to select native Gestures.
+
+On the connected Xiaomi 17 Pro Max / HyperOS 4 / Android 17, set `navigation_mode=0`, preserved Xiaomi's screenshot accessibility service while enabling Arlecchino system actions, installed signed version 1.28, and verified that Home showed the Arlecchino handle with the three system buttons hidden. A held upward swipe opened `com.miui.home/.recents.RecentsActivity`; pressing Home returned to Arlecchino Home. The system mode remained Buttons (`navigation_mode=0`), and the Arlecchino service remained enabled.
+
+
+### HyperOS-wide Arlecchino gestures, 1.31
+
+Research found that HyperOS ties native gesture routing to its stock launcher. Setting `navigation_mode=2` and `force_fsg_nav_bar=1` alone removes the buttons but leaves a third-party launcher without working Home/Recents gestures. Arlecchino 1.31 instead uses its enabled `AccessibilityService` to host transparent `TYPE_ACCESSIBILITY_OVERLAY` strips at the left, right and bottom edges, invokes Android's Back/Home/Recents global actions, and uses the ADB-grantable `WRITE_SECURE_SETTINGS` permission to keep HyperOS in gesture mode. It saves and restores the previous navigation values when the option or service is disabled. Edge strips remain just outside the alphabet rail; the bottom strip pauses when an input method is foreground. The service reads foreground package changes only and cannot retrieve window contents.
+
+On the connected Xiaomi 17 Pro Max / HyperOS 4 / Android 17, installed signed version 1.31 and granted `WRITE_SECURE_SETTINGS` over the existing wireless ADB session. Verified settings `navigation_mode=2`, `force_fsg_nav_bar=1`, and the gesture indicator (no three-button bar) in both Arlecchino Home and Android Settings. A held upward swipe from Home opened `com.miui.home/.recents.RecentsActivity`; a side swipe from Settings invoked Back; a quick bottom swipe returned to Arlecchino Home. The ADB recovery path remains `settings put secure navigation_mode 0` plus `settings put global force_fsg_nav_bar 0` if the service is force-stopped before it can restore its saved values.
+
+
+### Hourly HyperOS navigation keeper, 1.32
+
+Added a persisted `JobScheduler` job with a 60-minute interval and 15-minute flex window. It runs only while the launcher gesture preference, enabled Accessibility Service, live service connection and `WRITE_SECURE_SETTINGS` grant are all present. Each run reapplies `navigation_mode=2` and `force_fsg_nav_bar=1` only if either value drifted. Disabling the preference or service cancels the job and restores saved values. Android may defer periodic work during battery-saving periods; the existing settings observer still handles changes immediately while the accessibility service is connected.
+
+On the connected Xiaomi 17 Pro Max, verified the persisted `13131` job in `dumpsys jobscheduler` with a 1-hour interval and 15-minute flex. Triggered it immediately with `cmd jobscheduler run -f com.tobyyu.arlecchinowallpaper 13131`; it completed and left settings at `navigation_mode=2` and `force_fsg_nav_bar=1`, with the launcher in Home.

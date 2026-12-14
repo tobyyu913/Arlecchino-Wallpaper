@@ -1,0 +1,1 @@
+<resources><string name="accessibility_description">Shows the Duo status display above apps and hides it on the lock screen and in Arlecchino Home. It observes the active app name and does not read window content.</string></resources>
