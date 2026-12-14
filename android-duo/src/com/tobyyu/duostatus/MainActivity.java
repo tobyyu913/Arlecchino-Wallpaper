@@ -24,7 +24,7 @@ public final class MainActivity extends Activity {
     title.setText("Duo Status"); title.setTextColor(Color.WHITE); title.setTextSize(28);
     body.addView(title);
     TextView info = new TextView(this);
-    info.setText("A floating Duo status display for your apps. It hides on the lock screen and in Arlecchino Home. Android keeps its own system status bar visible.");
+    info.setText("A Duo status display for other home screens. It hides when you open an app or lock the phone. Arlecchino Home keeps its built-in display, and Android keeps its own status bar.");
     info.setTextSize(16); info.setTextColor(0xFFD2CBD0); info.setPadding(0,dp(16),0,dp(12));
     body.addView(info);
     this.state = new TextView(this); this.state.setTextColor(Color.WHITE); this.state.setTextSize(16);

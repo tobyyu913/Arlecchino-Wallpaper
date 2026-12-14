@@ -3,11 +3,12 @@ package com.tobyyu.duostatus;
 import android.accessibilityservice.AccessibilityService;
 import android.app.KeyguardManager;
 import android.content.*;
+import android.content.pm.ResolveInfo;
 import android.graphics.PixelFormat;
 import android.view.*;
 import android.view.accessibility.AccessibilityEvent;
 
-/** A non-interactive status overlay, without access to window content. */
+/** A non-interactive home-screen display, without access to window content. */
 public final class DuoOverlayService extends AccessibilityService {
   static volatile boolean connected;
   private WindowManager windows;
@@ -22,11 +23,12 @@ public final class DuoOverlayService extends AccessibilityService {
     super.onServiceConnected(); connected = true;
     windows = (WindowManager)getSystemService(WINDOW_SERVICE);
     status = new DuoStatusView(this, null, null);
+    status.setVisibility(View.GONE);
     WindowManager.LayoutParams p = new WindowManager.LayoutParams(dp(80), dp(120),
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
-    p.gravity = Gravity.TOP | Gravity.RIGHT; p.x = dp(12); p.y = dp(30);
+    p.gravity = Gravity.TOP | Gravity.RIGHT; p.x = dp(12); p.y = dp(34);
     p.setTitle("Duo Status display");
     try { windows.addView(status, p); status.start(); }
     catch (RuntimeException e) { status = null; }
@@ -38,10 +40,17 @@ public final class DuoOverlayService extends AccessibilityService {
   }
   @Override public void onAccessibilityEvent(AccessibilityEvent event) {
     if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.getPackageName() != null) {
-      String next = event.getPackageName().toString();
-      if (!next.equals(getPackageName()) && !next.equals("com.android.systemui")) foreground = next;
+      foreground = event.getPackageName().toString();
       updateVisibility();
     }
+  }
+  private boolean isOtherHome(String packageName) {
+    if (packageName.isEmpty() || "com.tobyyu.arlecchinowallpaper".equals(packageName)) return false;
+    Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+    for (ResolveInfo item : getPackageManager().queryIntentActivities(home, 0)) {
+      if (item.activityInfo != null && packageName.equals(item.activityInfo.packageName)) return true;
+    }
+    return false;
   }
   private void updateVisibility() {
     if (status == null) return;
@@ -49,8 +58,7 @@ public final class DuoOverlayService extends AccessibilityService {
     android.os.PowerManager power = (android.os.PowerManager)getSystemService(POWER_SERVICE);
     boolean locked = keyguard != null && keyguard.isKeyguardLocked();
     boolean screenOff = power != null && !power.isInteractive();
-    boolean launcher = "com.tobyyu.arlecchinowallpaper".equals(foreground);
-    status.setVisibility(locked || screenOff || launcher ? View.GONE : View.VISIBLE);
+    status.setVisibility(!locked && !screenOff && isOtherHome(foreground) ? View.VISIBLE : View.GONE);
   }
   @Override public void onInterrupt() {}
   @Override public boolean onUnbind(Intent intent) { cleanup(); return super.onUnbind(intent); }

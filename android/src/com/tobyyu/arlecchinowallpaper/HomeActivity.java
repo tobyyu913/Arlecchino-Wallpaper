@@ -401,7 +401,7 @@ public final class HomeActivity extends Activity {
       applyHeaderMargins();
       if (adapter != null) adapter.notifyDataSetChanged();
       FrameLayout.LayoutParams statusParams = (FrameLayout.LayoutParams)duoStatus.getLayoutParams();
-      statusParams.topMargin = Math.max(topInset, dp(8));
+      statusParams.topMargin = Math.max(topInset, dp(8)) + dp(4);
       statusParams.rightMargin = Math.max(dp(12), gestureRight + dp(6));
       duoStatus.setLayoutParams(statusParams);
       rail.invalidate();
@@ -448,6 +448,7 @@ public final class HomeActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    QuickSettingsAccessibilityService.setGestureHome(this);
     QuickSettingsAccessibilityService.setHomeActive(true);
     ui.postDelayed(() -> {
       if (!dead && hasWindowFocus()) QuickSettingsAccessibilityService.setHomeActive(true);
@@ -464,6 +465,7 @@ public final class HomeActivity extends Activity {
 
   @Override
   protected void onPause() {
+    QuickSettingsAccessibilityService.setGestureHome(null);
     QuickSettingsAccessibilityService.setHomeActive(false);
     settleNavigationTransition();
     if (duoStatus != null) duoStatus.stop();
@@ -1365,6 +1367,14 @@ public final class HomeActivity extends Activity {
         && !prefs.getBoolean("navigationGrantPrompted", false)) {
       prefs.edit().putBoolean("navigationGrantPrompted", true).apply();
       requestNavigationSettingsGrant();
+    } else if (QuickSettingsAccessibilityService.hasSecureSettingsPermission(this)
+        && !QuickSettingsAccessibilityService.hasNavigationDiagnostics(this)
+        && !prefs.getBoolean("navigationDiagnosticsPrompted", false)) {
+      prefs.edit().putBoolean("navigationDiagnosticsPrompted", true).apply();
+      new AlertDialog.Builder(this)
+          .setTitle("Follow the system gesture bar")
+          .setMessage("To show the launcher gesture strip only when the system navigation bar is visible, grant diagnostic access from your computer:\n\nadb shell pm grant com.tobyyu.arlecchinowallpaper android.permission.DUMP\n\nThe launcher reads window visibility locally. Without this permission, its bottom strip stays hidden outside Home.")
+          .setPositiveButton("OK", null).show();
     }
   }
 
@@ -1414,6 +1424,30 @@ public final class HomeActivity extends Activity {
           ? -dp(13) * progress : 0);
       navigationHandle.setAlpha(.72f + .28f * progress);
     }
+  }
+
+  // The bottom touch strip belongs to the accessibility service; animate the
+  // existing home handle without changing its touch region or opening a window.
+  void followBottomGesture(float dx, float dy) {
+    if (navigationHandle == null || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
+    float progress = Math.max(0, Math.min(1, -dy / dp(100)));
+    navigationHandle.animate().cancel();
+    navigationHandle.setScaleX(1 + .35f * progress);
+    navigationHandle.setScaleY(1 + .12f * progress);
+    navigationHandle.setTranslationX(Math.max(-dp(12), Math.min(dp(12), dx * .12f)));
+    navigationHandle.setTranslationY(-dp(10) * progress);
+  }
+
+  void finishBottomGesture() {
+    if (navigationHandle == null) return;
+    navigationHandle.animate().cancel();
+    if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+      navigationHandle.setTranslationX(0); navigationHandle.setTranslationY(0);
+      navigationHandle.setScaleX(1); navigationHandle.setScaleY(1);
+      return;
+    }
+    navigationHandle.animate().translationX(0).translationY(0).scaleX(1).scaleY(1)
+        .setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f)).start();
   }
 
   private void resetNavigationPreview(boolean animate) {

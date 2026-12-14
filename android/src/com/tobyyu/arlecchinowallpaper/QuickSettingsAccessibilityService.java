@@ -16,10 +16,14 @@ import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 
 /** Performs system navigation with edge strips, without reading app window content. */
 public final class QuickSettingsAccessibilityService extends AccessibilityService {
   private static volatile QuickSettingsAccessibilityService connected;
+  private static java.lang.ref.WeakReference<HomeActivity> gestureHome = new java.lang.ref.WeakReference<>(null);
+  static void setGestureHome(HomeActivity home) { gestureHome = new java.lang.ref.WeakReference<>(home); }
   private static final String PREFS = "home";
   private static final String APP = "com.tobyyu.arlecchinowallpaper";
   private static final String HOME = "com.tobyyu.arlecchinowallpaper";
@@ -28,17 +32,34 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
   private WindowManager windows;
   private android.database.ContentObserver keeper;
   private String foregroundPackage = "";
-  private boolean homeActive;
+  private volatile boolean homeActive;
   private boolean overlayReady;
   private boolean bottomArmed;
   private GestureStrip bottomStrip;
-  private final Runnable hideBottom = () -> setBottomArmed(false);
+  private boolean systemNavigationVisible;
+  private android.os.HandlerThread monitorThread;
+  private Handler monitor;
+  private volatile boolean monitoring;
+  private final Runnable readNavigation = new Runnable() {
+    @Override public void run() {
+      if (!monitoring) return;
+      Handler currentMonitor = monitor;
+      android.os.PowerManager power = (android.os.PowerManager)getSystemService(POWER_SERVICE);
+      boolean visible = !homeActive && (power == null || power.isInteractive())
+          && readSystemNavigationVisibility();
+      main.post(() -> {
+        if (!monitoring || monitor != currentMonitor) return;
+        systemNavigationVisible = visible;
+        updateStrips();
+      });
+      if (monitoring && monitor == currentMonitor && currentMonitor != null)
+        currentMonitor.postDelayed(this, 750);
+    }
+  };
 
   static boolean isConnected() { return connected != null; }
   static boolean isBottomArmed() { return connected != null && connected.bottomArmed; }
-
   private void setBottomArmed(boolean armed) {
-    main.removeCallbacks(hideBottom);
     bottomArmed = armed;
     if (bottomStrip != null && windows != null && bottomStrip.isAttachedToWindow()) {
       WindowManager.LayoutParams p = (WindowManager.LayoutParams) bottomStrip.getLayoutParams();
@@ -46,7 +67,58 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
       try { windows.updateViewLayout(bottomStrip, p); } catch (RuntimeException ignored) {}
       bottomStrip.invalidate();
     }
-    if (armed) main.postDelayed(hideBottom, 4000);
+  }
+
+  private boolean readSystemNavigationVisibility() {
+    if (!hasNavigationDiagnostics(this))
+      return false;
+    android.os.ParcelFileDescriptor[] pipe = null;
+    try {
+      Class<?> services = Class.forName("android.os.ServiceManager");
+      android.os.IBinder window = (android.os.IBinder)services.getMethod("getService", String.class).invoke(null, "window");
+      if (window == null) return false;
+      pipe = android.os.ParcelFileDescriptor.createPipe();
+      window.dumpAsync(pipe[1].getFileDescriptor(), new String[]{"displays"});
+      pipe[1].close();
+      try (BufferedReader reader = new BufferedReader(new InputStreamReader(new android.os.ParcelFileDescriptor.AutoCloseInputStream(pipe[0])))) {
+        boolean defaultDisplay = false;
+        boolean visible = false;
+        String line;
+        while ((line = reader.readLine()) != null) {
+          if (line.contains("Display: mDisplayId="))
+            defaultDisplay = line.contains("Display: mDisplayId=0 ");
+          if (defaultDisplay && line.contains("InsetsSource id=")
+              && line.contains("type=navigationBars") && line.contains("visible="))
+            visible = line.contains("visible=true");
+        }
+        return visible;
+      }
+    } catch (Exception ignored) {
+      // Keep the strip hidden outside Home when the state cannot be read.
+    } finally {
+      if (pipe != null) {
+        try { pipe[0].close(); } catch (Exception ignored) {}
+        try { pipe[1].close(); } catch (Exception ignored) {}
+      }
+    }
+    return false;
+  }
+
+  private void startNavigationMonitor() {
+    if (monitoring) return;
+    monitoring = true;
+    monitorThread = new android.os.HandlerThread("ArlecchinoNavigationState");
+    monitorThread.start();
+    monitor = new Handler(monitorThread.getLooper());
+    monitor.post(readNavigation);
+  }
+
+  private void stopNavigationMonitor() {
+    monitoring = false;
+    if (monitor != null) monitor.removeCallbacksAndMessages(null);
+    if (monitorThread != null) monitorThread.quitSafely();
+    monitor = null; monitorThread = null;
+    systemNavigationVisible = false;
   }
 
   static void setHomeActive(boolean active) {
@@ -77,6 +149,11 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
 
   static boolean hasSecureSettingsPermission(Context context) {
     return context.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS")
+        == android.content.pm.PackageManager.PERMISSION_GRANTED;
+  }
+
+  static boolean hasNavigationDiagnostics(Context context) {
+    return context.checkSelfPermission("android.permission.DUMP")
         == android.content.pm.PackageManager.PERMISSION_GRANTED;
   }
 
@@ -176,6 +253,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
       bottomStrip = new GestureStrip(Kind.BOTTOM);
       addStrip(bottomStrip, -1, bottom, Gravity.BOTTOM | Gravity.LEFT);
       overlayReady = true;
+      startNavigationMonitor();
       updateStrips();
     } catch (RuntimeException failure) {
       removeStrips();
@@ -202,15 +280,17 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
     boolean home = homeActive;
     boolean keyboard = foregroundPackage.toLowerCase(java.util.Locale.ROOT).contains("inputmethod")
         || foregroundPackage.toLowerCase(java.util.Locale.ROOT).contains("keyboard");
+    boolean armed = !home && !locked && !keyboard && systemNavigationVisible;
+    if (bottomArmed != armed) setBottomArmed(armed);
     for (View strip : strips) {
       Kind kind = (Kind) strip.getTag();
-      boolean visible = !locked && (kind == Kind.BOTTOM ? !keyboard : (!home || keyboard));
+      boolean visible = !locked && (kind == Kind.BOTTOM ? !keyboard && (home || systemNavigationVisible) : (!home || keyboard));
       strip.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
   }
 
   private void removeStrips() {
-    main.removeCallbacks(hideBottom);
+    stopNavigationMonitor();
     bottomArmed = false;
     if (windows != null) for (View strip : strips) {
       try { windows.removeView(strip); } catch (RuntimeException ignored) {}
@@ -263,6 +343,8 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
     private float downX, downY;
     private long downTime;
     private boolean tracking;
+    private float feedbackProgress;
+    private final android.graphics.Paint handlePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
     GestureStrip(Kind kind) {
       super(QuickSettingsAccessibilityService.this);
@@ -276,10 +358,11 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
       super.onDraw(canvas);
       if (kind != Kind.BOTTOM || !bottomArmed) return;
       float d = getResources().getDisplayMetrics().density;
-      android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-      p.setColor(0xDDFFFFFF);
+      handlePaint.setColor(0xDDFFFFFF);
       float cx = getWidth() / 2f, bottom = getHeight() - 6 * d;
-      canvas.drawRoundRect(cx - 54 * d, bottom - 4 * d, cx + 54 * d, bottom, 2 * d, 2 * d, p);
+      float half = (54 + 8 * feedbackProgress) * d;
+      bottom -= 3 * d * feedbackProgress;
+      canvas.drawRoundRect(cx - half, bottom - 4 * d, cx + half, bottom, 2 * d, 2 * d, handlePaint);
     }
 
     private boolean onGesture(MotionEvent event) {
@@ -290,8 +373,18 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
         return true;
       }
       if (!tracking) return true;
+      if (action == MotionEvent.ACTION_MOVE && kind == Kind.BOTTOM) {
+        float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
+        feedbackProgress = Math.max(0, Math.min(1, -dy / (100 * getResources().getDisplayMetrics().density)));
+        if (bottomArmed) invalidate();
+        HomeActivity home = gestureHome.get();
+        if (homeActive && home != null) home.followBottomGesture(dx, dy);
+      }
       if (action == MotionEvent.ACTION_UP) {
         tracking = false;
+        feedbackProgress = 0; invalidate();
+        HomeActivity home = gestureHome.get();
+        if (home != null) home.finishBottomGesture();
         float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
         float threshold = 48 * getResources().getDisplayMetrics().density;
         long held = android.os.SystemClock.uptimeMillis() - downTime;
@@ -300,18 +393,19 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
         else if (kind == Kind.RIGHT && dx < -threshold && Math.abs(dx) > Math.abs(dy) * 1.2f)
           performSystemAction(GLOBAL_ACTION_BACK);
         else if (kind == Kind.BOTTOM && dy < -threshold && Math.abs(dy) > Math.abs(dx) * 1.1f) {
-          if (!homeActive && !bottomArmed) setBottomArmed(true);
-          else {
-            setBottomArmed(false);
+          if (homeActive || systemNavigationVisible)
             performSystemAction(held >= 220 ? GLOBAL_ACTION_RECENTS : GLOBAL_ACTION_HOME);
-          }
         }
         else if (kind == Kind.BOTTOM && homeActive
             && Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy))
           performSystemAction(GLOBAL_ACTION_RECENTS);
         return true;
       }
-      if (action == MotionEvent.ACTION_CANCEL) tracking = false;
+      if (action == MotionEvent.ACTION_CANCEL) {
+        tracking = false; feedbackProgress = 0; invalidate();
+        HomeActivity home = gestureHome.get();
+        if (home != null) home.finishBottomGesture();
+      }
       return true;
     }
   }

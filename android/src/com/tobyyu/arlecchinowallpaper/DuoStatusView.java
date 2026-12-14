@@ -20,6 +20,7 @@ final class DuoStatusView extends View {
   private final Activity activity;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Typeface roundedStatusTypeface;
   private final ConnectivityManager connectivity;
   private final WifiManager wifi;
   private final AudioManager audio;
@@ -115,6 +116,7 @@ final class DuoStatusView extends View {
   DuoStatusView(Activity activity, Runnable settingsAction, Runnable quickSettingsAction) {
     super(activity);
     this.activity = activity; this.settingsAction = settingsAction; this.quickSettingsAction = quickSettingsAction;
+    roundedStatusTypeface = Typeface.create(getResources().getFont(R.font.duo_rounded), 800, false);
     connectivity = activity.getSystemService(ConnectivityManager.class);
     wifi = (WifiManager)activity.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
     audio = activity.getSystemService(AudioManager.class);
@@ -276,10 +278,10 @@ final class DuoStatusView extends View {
     // Keep the view generous for placement/layout, while drawing the status marks
     // at true icon scale. Scaling the source artwork to the former full view made
     // the ring look fuzzy and detached from the tiny volume dots.
-    float cx = width / 2f, cy = 43, radius = 11;
-    paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    float cx = width / 2f, cy = 52;
+    paint.setTypeface(roundedStatusTypeface);
     paint.setTextAlign(Paint.Align.CENTER); paint.setStyle(Paint.Style.FILL); paint.setColor(Color.WHITE);
-    paint.setShadowLayer(1.5f, 0, .5f, 0xAA000000); paint.setTextSize(13);
+    paint.setShadowLayer(1.5f, 0, .5f, 0xAA000000); paint.setTextSize(15);
     canvas.drawText(DateFormat.format(DateFormat.is24HourFormat(activity) ? "HH:mm" : "h:mm", Calendar.getInstance()).toString(), cx, 18, paint);
     paint.clearShadowLayer();
     canvas.save();
@@ -287,7 +289,14 @@ final class DuoStatusView extends View {
     // Apple’s complete image is drawn at its original aspect ratio. Separate
     // clips let the original dots reflect volume and replace Wi-Fi for data.
     float iconWidth = 34, iconHeight = iconWidth * appleFull.getHeight() / appleFull.getWidth();
-    float left = cx - iconWidth / 2f, top = 25;
+    float left = cx - iconWidth / 2f, top = 34;
+    String arcLabel = battery >= 0 && !charging ? batteryText() : null;
+    float arcLabelSize = 10f;
+    if (arcLabel != null) {
+      paint.setTextSize(arcLabelSize);
+      float measured = paint.measureText(arcLabel);
+      if (measured > iconWidth * .48f) arcLabelSize *= iconWidth * .48f / measured;
+    }
     RectF dest = new RectF(left, top, left + iconWidth, top + iconHeight);
     paint.setStyle(Paint.Style.FILL);
     paint.setColor(Color.WHITE);
@@ -295,6 +304,11 @@ final class DuoStatusView extends View {
     paint.setFilterBitmap(true);
     canvas.save();
     canvas.clipRect(left, top, left + iconWidth, top + iconHeight * .80f);
+    if (arcLabel != null) {
+      paint.setTextSize(arcLabelSize);
+      float halfGap = paint.measureText(arcLabel) / 2f + 1.5f;
+      canvas.clipOutRect(cx - halfGap, top - 6, cx + halfGap, top + 6);
+    }
     if (charging) canvas.clipRect(left + iconWidth * .18f, top + iconHeight * .28f,
         left + iconWidth * .82f, top + iconHeight * .72f);
     if (airplane || mobileConnected) {
@@ -396,9 +410,10 @@ final class DuoStatusView extends View {
     if (battery >= 0) {
       paint.setColor(activelyCharging ? 0xFF66D98A : battery <= 20 ? 0xFFFF777F
           : saver ? 0xFFFFD166 : Color.WHITE);
-      paint.setTextSize(9);
+      paint.setTextSize(charging ? 9 : arcLabelSize);
       paint.setShadowLayer(1f, 0, .5f, 0xAA000000);
-      canvas.drawText(batteryText() + "%", cx, top + iconHeight + 13, paint);
+      canvas.drawText(charging ? batteryText() + "%" : arcLabel, cx,
+          charging ? top + iconHeight + 13 : top + 3, paint);
       paint.clearShadowLayer();
     }
     canvas.restore();

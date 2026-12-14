@@ -10,6 +10,8 @@ JDK="${JAVA_HOME:-$(/usr/libexec/java_home -v 17)}"
 export JAVA_HOME="$JDK"
 export PATH="$JDK/bin:$PATH"
 mkdir -p "$BUILD/generated" "$BUILD/classes" "$BUILD/dex" "$BUILD/source/com/tobyyu/duostatus" "$BUILD/res/drawable-nodpi" "$ROOT/outputs" "$KEYDIR"
+mkdir -p "$BUILD/res/font"
+cp "$ROOT/android/res/font/duo_rounded.ttf" "$BUILD/res/font/"
 find "$BUILD/classes" -name '*.class' -type f -delete
 cp -R "$ROOT/android-duo/res/." "$BUILD/res/"
 for asset in duo_full_apple duo_cell_arc_apple duo_wifi_apple duo_charging_apple duo_bolt_apple airplane_apple; do
@@ -50,7 +52,7 @@ if [ ! -f "$KEYDIR/release.jks" ]; then
       -alias arlecchino -keyalg RSA -keysize 3072 -validity 10000 \
       -dname 'CN=Arlecchino Wallpaper' -storetype JKS
 fi
-APK="$ROOT/outputs/Duo-Status-Android-1.0.apk"
+APK="$ROOT/outputs/Duo-Status-Android-1.3.apk"
 "$TOOLS/apksigner" sign --ks "$KEYDIR/release.jks" --ks-key-alias arlecchino --ks-pass "file:$KEYDIR/password.txt" --out "$APK" "$BUILD/aligned.apk"
 "$TOOLS/apksigner" verify --verbose "$APK"
 "$TOOLS/zipalign" -c -p 4 "$APK"
