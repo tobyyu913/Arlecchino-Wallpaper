@@ -37,6 +37,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
   private boolean bottomArmed;
   private GestureStrip bottomStrip;
   private boolean systemNavigationVisible;
+  private Boolean systemKeyboardVisible;
   private android.os.HandlerThread monitorThread;
   private Handler monitor;
   private volatile boolean monitoring;
@@ -45,11 +46,12 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
       if (!monitoring) return;
       Handler currentMonitor = monitor;
       android.os.PowerManager power = (android.os.PowerManager)getSystemService(POWER_SERVICE);
-      boolean visible = !homeActive && (power == null || power.isInteractive())
-          && readSystemNavigationVisibility();
+      NavigationVisibility state = !homeActive && (power == null || power.isInteractive())
+          ? readSystemNavigationVisibility() : new NavigationVisibility(false, null);
       main.post(() -> {
         if (!monitoring || monitor != currentMonitor) return;
-        systemNavigationVisible = visible;
+        systemNavigationVisible = state.navigation;
+        systemKeyboardVisible = state.keyboard;
         updateStrips();
       });
       if (monitoring && monitor == currentMonitor && currentMonitor != null)
@@ -69,20 +71,29 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
     }
   }
 
-  private boolean readSystemNavigationVisibility() {
+  private static final class NavigationVisibility {
+    final boolean navigation;
+    final Boolean keyboard;
+    NavigationVisibility(boolean navigation, Boolean keyboard) {
+      this.navigation = navigation; this.keyboard = keyboard;
+    }
+  }
+
+  private NavigationVisibility readSystemNavigationVisibility() {
     if (!hasNavigationDiagnostics(this))
-      return false;
+      return new NavigationVisibility(false, null);
     android.os.ParcelFileDescriptor[] pipe = null;
     try {
       Class<?> services = Class.forName("android.os.ServiceManager");
       android.os.IBinder window = (android.os.IBinder)services.getMethod("getService", String.class).invoke(null, "window");
-      if (window == null) return false;
+      if (window == null) return new NavigationVisibility(false, null);
       pipe = android.os.ParcelFileDescriptor.createPipe();
       window.dumpAsync(pipe[1].getFileDescriptor(), new String[]{"displays"});
       pipe[1].close();
       try (BufferedReader reader = new BufferedReader(new InputStreamReader(new android.os.ParcelFileDescriptor.AutoCloseInputStream(pipe[0])))) {
         boolean defaultDisplay = false;
         boolean visible = false;
+        Boolean keyboard = null;
         String line;
         while ((line = reader.readLine()) != null) {
           if (line.contains("Display: mDisplayId="))
@@ -90,8 +101,11 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
           if (defaultDisplay && line.contains("InsetsSource id=")
               && line.contains("type=navigationBars") && line.contains("visible="))
             visible = line.contains("visible=true");
+          if (defaultDisplay && line.contains("InsetsSource id=")
+              && line.contains("type=ime ") && line.contains("visible="))
+            keyboard = line.contains("visible=true");
         }
-        return visible;
+        return new NavigationVisibility(visible, keyboard);
       }
     } catch (Exception ignored) {
       // Keep the strip hidden outside Home when the state cannot be read.
@@ -101,7 +115,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
         try { pipe[1].close(); } catch (Exception ignored) {}
       }
     }
-    return false;
+    return new NavigationVisibility(false, null);
   }
 
   private void startNavigationMonitor() {
@@ -119,6 +133,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
     if (monitorThread != null) monitorThread.quitSafely();
     monitor = null; monitorThread = null;
     systemNavigationVisible = false;
+    systemKeyboardVisible = null;
   }
 
   static void setHomeActive(boolean active) {
@@ -278,8 +293,9 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
     KeyguardManager keyguard = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
     boolean locked = keyguard != null && keyguard.isKeyguardLocked();
     boolean home = homeActive;
-    boolean keyboard = foregroundPackage.toLowerCase(java.util.Locale.ROOT).contains("inputmethod")
-        || foregroundPackage.toLowerCase(java.util.Locale.ROOT).contains("keyboard");
+    boolean keyboard = systemKeyboardVisible != null ? systemKeyboardVisible
+        : foregroundPackage.toLowerCase(java.util.Locale.ROOT).contains("inputmethod")
+            || foregroundPackage.toLowerCase(java.util.Locale.ROOT).contains("keyboard");
     boolean armed = !home && !locked && !keyboard && systemNavigationVisible;
     if (bottomArmed != armed) setBottomArmed(armed);
     for (View strip : strips) {

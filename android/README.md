@@ -4,14 +4,16 @@ An independently implemented, minimalist Android launcher with the Arlecchino cu
 
 ## Install and setup
 
-Current source builds **Android 1.83** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.83.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later. The launcher home screen stays in portrait orientation; other apps control their own orientation.
+Current source builds **Android 1.87** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.87.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later. The launcher home screen stays in portrait orientation; other apps control their own orientation.
+
+Reorder favorites from **Arlecchino settings → Reorder favorites**, or long-press a favorite and choose **Reorder favorites**. Drag a handle or use the arrows; changes are saved immediately.
 
 1. Install the APK and open **Arlecchino Home**.
 2. Tap **Choose favorites** and select your home-screen apps.
 3. Tap **Make this your home screen** and confirm Arlecchino Home in Android's home-app picker.
 4. Tap **Enable curtain wallpaper** if the wallpaper is not already active, then confirm it in the system wallpaper picker.
 
-Version 1.83 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
+Version 1.87 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
 
 The Duo status glyph uses artwork from [Apple Support's iPhone status icon guide](https://support.apple.com/guide/iphone/learn-the-meaning-of-iphone-status-icons-iphef7bb57dc/ios). The battery arc reflects the live battery percentage. The four lower dots show Android media volume. On mobile data, the upper bars show the data SIM. Choose Dual SIM signal access in launcher settings to enable readings for the lower row. Dim segments indicate unavailable or inactive signal.
 
@@ -43,7 +45,7 @@ The status column is read-only. The expanded control panel and Shizuku integrati
 
 ## Android navigation gestures
 
-**Arlecchino full-screen gestures** are on by default. On Home, swipe up from the bottom edge for Home or hold for 220 ms for Recents. In other apps, the launcher shows its gesture strip only while the system navigation bar is visible. Swipe up for Home or hold for Recents. Swipe inward from either side for Back. Arlecchino's Accessibility Service watches narrow touch strips and does not read window contents. On Xiaomi/HyperOS it keeps the system in Gestures mode and provides its own actions in other apps as well as Home. The bottom strip pauses while a keyboard is open; the side strips remain available. The alphabet rail remains visible just inside the narrow edge strips.
+**Arlecchino full-screen gestures** are on by default. On Home, swipe up from the bottom edge for Home or hold for 220 ms for Recents. In other apps, the launcher shows its gesture strip only while the system navigation bar is visible. Swipe up for Home or hold for Recents. Swipe inward from either side for Back. Arlecchino's Accessibility Service watches narrow touch strips and does not read window contents. On Xiaomi/HyperOS it keeps the system in Gestures mode and provides its own actions in other apps as well as Home. The bottom strip pauses while a keyboard is open and returns after it closes; the side strips remain available. The alphabet rail remains visible just inside the narrow edge strips.
 
 Enable **Arlecchino system actions** in Android Accessibility settings when prompted. To track the system navigation bar in other apps, grant the diagnostic permission over ADB with `adb shell pm grant com.tobyyu.arlecchinowallpaper android.permission.DUMP`. The launcher inspects system window visibility locally and does not read or store app contents. Without that permission, the launcher keeps its bottom strip hidden outside Home. To keep HyperOS's three-button bar hidden, grant the optional `WRITE_SECURE_SETTINGS` permission once over ADB (no root): `adb shell pm grant com.tobyyu.arlecchinowallpaper android.permission.WRITE_SECURE_SETTINGS`. While the gesture option and Accessibility Service are on, a persistent Android job rechecks navigation about once an hour and reapplies the gesture mode if HyperOS resets it. Android may defer the check during battery-saving periods. Arlecchino saves the previous navigation values and restores them when the setting is turned off or the service is disabled. If the service is force-stopped, restore navigation with `adb shell settings put secure navigation_mode 0` and `adb shell settings put global force_fsg_nav_bar 0`, then reopen Arlecchino. The service sees only foreground package changes needed to avoid covering the keyboard; it does not read screen contents or typed text.
 

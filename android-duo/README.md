@@ -2,7 +2,7 @@
 
 Duo Status is a separate app that displays the existing Duo status view on other home screens as an accessibility overlay. Its package is `com.tobyyu.duostatus`; Arlecchino Home keeps its own independent status display and data.
 
-Build with `./scripts/build-android-duo.sh`. The signed output is `outputs/Duo-Status-Android-1.8.apk`. The build copies the current status view and its required support classes and artwork from the launcher, adapting them to a service context, so both displays use the same implementation without modifying the launcher.
+Build with `./scripts/build-android-duo.sh`. The signed output is `outputs/Duo-Status-Android-1.9.apk`. The build copies the current status view and its required support classes and artwork from the launcher, adapting them to a service context, so both displays use the same implementation without modifying the launcher.
 
 Open Duo Status and enable **Duo Status overlay** in Android Accessibility settings. The overlay observes window-state package names to show itself only on other home screens and does not retrieve window content. It does not intercept touches. It hides when any app is open, in Arlecchino Home, and while the screen is locked. Android's normal status bar continues to appear, and system windows or individual device policies may cover or restrict accessibility overlays.
 

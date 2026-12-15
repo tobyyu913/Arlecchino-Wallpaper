@@ -36,6 +36,10 @@ final class DuoStatusView extends View {
   private volatile boolean started;
   private boolean networkRegistered, signalRegistered, wifiConnected, charging, airplane, saver;
   private boolean activelyCharging;
+  private boolean lastActiveCharging;
+  private boolean chargingStateKnown;
+  private float chargingTransition;
+  private android.animation.ValueAnimator chargingAnimator;
   private int batteryStatus = BatteryManager.BATTERY_STATUS_UNKNOWN;
   private int battery = -1, wifiLevel = -1, cellLevel = -1;
   private double batteryEstimate = -1;
@@ -145,7 +149,9 @@ final class DuoStatusView extends View {
     int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 0);
     battery = scale > 0 && level >= 0
         ? Math.max(0, Math.min(100, Math.round(level * 100f / scale))) : -1;
-    charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+    boolean plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+    boolean changed = chargingStateKnown && charging != plugged;
+    charging = plugged;
     batteryStatus = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
     if (battery == 100 && intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1) == BatteryManager.BATTERY_STATUS_FULL) {
       int counter = chargeCounter();
@@ -153,6 +159,28 @@ final class DuoStatusView extends View {
           .putInt("batteryFullCounter", counter).apply();
     }
     updateBatteryEstimate();
+    if (!chargingStateKnown) {
+      chargingStateKnown = true;
+      chargingTransition = charging ? 1f : 0f;
+    } else if (changed) {
+      animateChargingTransition();
+    }
+    updateContentDescription();
+    invalidate();
+  }
+  private void animateChargingTransition() {
+    if (chargingAnimator != null) chargingAnimator.cancel();
+    float target = charging ? 1f : 0f;
+    if (!started || !isShown() || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+      chargingTransition = target; invalidate(); return;
+    }
+    chargingAnimator = android.animation.ValueAnimator.ofFloat(chargingTransition, target);
+    chargingAnimator.setDuration(380);
+    chargingAnimator.setInterpolator(new android.view.animation.PathInterpolator(.2f, 0, .2f, 1));
+    chargingAnimator.addUpdateListener(animation -> {
+      chargingTransition = (Float) animation.getAnimatedValue(); invalidate();
+    });
+    chargingAnimator.start();
   }
   private int chargeCounter() {
     BatteryManager manager = activity.getSystemService(BatteryManager.class);
@@ -172,6 +200,7 @@ final class DuoStatusView extends View {
       } catch (RuntimeException ignored) {}
     }
     if (active != activelyCharging) { activelyCharging = active; updateContentDescription(); invalidate(); }
+    if (charging) lastActiveCharging = active;
     int full = activity.getSharedPreferences("home", Context.MODE_PRIVATE).getInt("batteryFullCounter", -1);
     int remaining = chargeCounter();
     double next = full > 0 && remaining >= 0 ? remaining * 100.0 / full : -1;
@@ -214,6 +243,8 @@ final class DuoStatusView extends View {
   }
   void stop() {
     if (!started) return;
+    if (chargingAnimator != null) { chargingAnimator.cancel(); chargingAnimator = null; }
+    chargingStateKnown = false;
     started = false; handler.removeCallbacks(signalPoll); handler.removeCallbacks(refreshTask); handler.removeCallbacks(volumeTask); handler.removeCallbacks(batteryPoll);
     activity.unregisterReceiver(receiver);
     if (networkRegistered) { try { connectivity.unregisterNetworkCallback(network); } catch (RuntimeException ignored) {} networkRegistered = false; }
@@ -288,6 +319,20 @@ final class DuoStatusView extends View {
     canvas.drawText(DateFormat.format(DateFormat.is24HourFormat(activity) ? "HH:mm" : "h:mm", Calendar.getInstance()).toString(), cx, 18, paint);
     paint.setTextScaleX(1);
     paint.clearShadowLayer();
+    float progress = Math.max(0, Math.min(1, chargingTransition));
+    if (progress < 1f) drawChargingLayer(canvas, cx, cy, false, 1f - progress);
+    if (progress > 0f) drawChargingLayer(canvas, cx, cy, true, progress);
+    canvas.restore();
+  }
+
+  private void drawChargingLayer(Canvas canvas, float cx, float cy, boolean plugged, float opacity) {
+    float density = getResources().getDisplayMetrics().density;
+    boolean layerActive = plugged && (activelyCharging || (!charging && lastActiveCharging));
+    canvas.saveLayerAlpha(0, 0, getWidth() / density, getHeight() / density, Math.round(255 * opacity));
+    paint.setAlpha(255);
+    paint.setColorFilter(null);
+    paint.setTextScaleX(1);
+    paint.setTextAlign(Paint.Align.CENTER);
     canvas.save();
     canvas.scale(1.08f, 1.08f, cx, cy);
     // Apple’s complete image is drawn at its original aspect ratio. Separate
@@ -295,8 +340,8 @@ final class DuoStatusView extends View {
     float iconWidth = 34, iconHeight = iconWidth * appleFull.getHeight() / appleFull.getWidth();
     // The unplugged number overlaps the arc's top edge, as in the reference.
     // Keep the charging artwork in its existing position.
-    float left = cx - iconWidth / 2f, top = charging ? 34 : 29.5f;
-    String arcLabel = battery >= 0 && !charging ? batteryText() : null;
+    float left = cx - iconWidth / 2f, top = 29.5f + 4.5f * chargingTransition;
+    String arcLabel = battery >= 0 && !plugged ? batteryText() : null;
     float arcLabelSize = 10.3f;
     if (arcLabel != null) {
       paint.setTypeface(roundedBatteryTypeface);
@@ -322,7 +367,7 @@ final class DuoStatusView extends View {
       labelGap.close();
       canvas.clipOutPath(labelGap);
     }
-    if (charging) canvas.clipRect(left + iconWidth * .18f, top + iconHeight * .28f,
+    if (plugged) canvas.clipRect(left + iconWidth * .18f, top + iconHeight * .28f,
         left + iconWidth * .82f, top + iconHeight * .72f);
     if (airplane || mobileConnected) {
       canvas.clipOutRect(left + iconWidth * .18f, top + iconHeight * .28f,
@@ -344,7 +389,7 @@ final class DuoStatusView extends View {
       charged.close();
       canvas.save();
       canvas.clipPath(charged);
-      int chargeColor = charging ? 0xFF66D98A : battery <= 20 ? 0xFFFF777F
+      int chargeColor = plugged ? 0xFF66D98A : battery <= 20 ? 0xFFFF777F
           : saver ? 0xFFFFD166 : Color.WHITE;
       paint.setColorFilter(new PorterDuffColorFilter(chargeColor, PorterDuff.Mode.SRC_IN));
       paint.setAlpha(255);
@@ -385,7 +430,7 @@ final class DuoStatusView extends View {
           planeCenterY + planeHeight / 2f), paint);
       paint.setColorFilter(null);
     } else if (mobileConnected) drawDualSignal(canvas, cx, top + iconHeight * .51f);
-    if (charging) {
+    if (plugged) {
       // Draw the original charging arc and its bolt together so the gap and
       // proportions stay aligned. The sweep only changes the arc brightness.
       // Match the original artwork at the same horizontal scale, and align
@@ -394,7 +439,7 @@ final class DuoStatusView extends View {
       float chargingTop = top - iconWidth * .089f;
       RectF chargingDest = new RectF(left, chargingTop, left + iconWidth,
           chargingTop + iconWidth * appleCharging.getHeight() / appleCharging.getWidth());
-      paint.setColorFilter(activelyCharging ? null : new PorterDuffColorFilter(0xFF999999, PorterDuff.Mode.SRC_IN));
+      paint.setColorFilter(layerActive ? null : new PorterDuffColorFilter(0xFF999999, PorterDuff.Mode.SRC_IN));
       paint.setAlpha(75);
       canvas.drawBitmap(appleCharging, null, chargingDest, paint);
       float amount = (float)(batteryEstimate >= 0 ? batteryEstimate / 100.0
@@ -413,21 +458,21 @@ final class DuoStatusView extends View {
       // Color the extracted lightning separately from the ring and its fill.
       float boltLeft = left + iconWidth * (33f / 81f);
       float boltTop = chargingTop - iconWidth / 81f;
-      paint.setColorFilter(new PorterDuffColorFilter(activelyCharging ? Color.WHITE : 0xFF999999, PorterDuff.Mode.SRC_IN));
-      paint.setAlpha(activelyCharging ? 255 : 145);
+      paint.setColorFilter(new PorterDuffColorFilter(layerActive ? Color.WHITE : 0xFF999999, PorterDuff.Mode.SRC_IN));
+      paint.setAlpha(layerActive ? 255 : 145);
       canvas.drawBitmap(appleBolt, null, new RectF(boltLeft, boltTop,
           boltLeft + iconWidth * (21f / 81f), boltTop + iconWidth * (24f / 81f)), paint);
       paint.setColorFilter(null);
       paint.setAlpha(255);
     }
     if (battery >= 0) {
-      paint.setColor(activelyCharging ? 0xFF66D98A : battery <= 20 ? 0xFFFF777F
+      paint.setColor(layerActive ? 0xFF66D98A : battery <= 20 ? 0xFFFF777F
           : saver ? 0xFFFFD166 : Color.WHITE);
-      if (!charging) paint.setTypeface(roundedBatteryTypeface);
-      paint.setTextSize(charging ? 9 : arcLabelSize);
+      if (!plugged) paint.setTypeface(roundedBatteryTypeface);
+      paint.setTextSize(plugged ? 9 : arcLabelSize);
       paint.setShadowLayer(1f, 0, .5f, 0xAA000000);
-      canvas.drawText(charging ? batteryText() + "%" : arcLabel, cx,
-          charging ? top + iconHeight + 13 : top + 7.5f, paint);
+      canvas.drawText(plugged ? batteryText() + "%" : arcLabel, cx,
+          plugged ? top + iconHeight + 13 : top + 7.5f, paint);
       paint.clearShadowLayer();
     }
     canvas.restore();

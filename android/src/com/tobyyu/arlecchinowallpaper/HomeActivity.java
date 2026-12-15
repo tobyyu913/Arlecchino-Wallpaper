@@ -847,6 +847,7 @@ public final class HomeActivity extends Activity {
                 "App info",
                 "Uninstall"));
     if (pinned) {
+      actions.add("Reorder favorites");
       actions.add("Move up");
       actions.add("Move down");
     }
@@ -890,6 +891,9 @@ public final class HomeActivity extends Activity {
             case "Move up":
               reorder(a.id, -1);
               break;
+            case "Reorder favorites":
+              reorderFavoritesDialog();
+              break;
             case "Move down":
               reorder(a.id, 1);
               break;
@@ -906,6 +910,111 @@ public final class HomeActivity extends Activity {
       favorites.addAll(order);
       saveFavorites();
     }
+  }
+
+  private void moveFavoriteTo(String id, int target) {
+    List<String> order = new ArrayList<>(favorites);
+    int from = order.indexOf(id);
+    if (from < 0 || target < 0 || target >= order.size() || from == target) return;
+    order.add(target, order.remove(from));
+    favorites.clear();
+    favorites.addAll(order);
+    saveFavorites();
+  }
+
+  private String favoriteName(String id) {
+    if (id.startsWith("folder:")) return folderName(id);
+    App item = app(id);
+    return item == null ? id : label(item);
+  }
+
+  private void reorderFavoritesDialog() {
+    if (favorites.isEmpty()) {
+      Toast.makeText(this, "Add favorites first", Toast.LENGTH_SHORT).show();
+      return;
+    }
+    LinearLayout items = new LinearLayout(this);
+    items.setOrientation(LinearLayout.VERTICAL);
+    ScrollView scroll = new ScrollView(this);
+    scroll.setFillViewport(false);
+    scroll.addView(items);
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    TextView close = new TextView(this);
+    close.setText("Done");
+    close.setTextSize(16);
+    close.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+    close.setPadding(dp(16), 0, dp(24), 0);
+    close.setContentDescription("Done reordering favorites");
+    content.addView(close, new LinearLayout.LayoutParams(-1, dp(48)));
+    int availableDp = getResources().getConfiguration().screenHeightDp;
+    int listHeight = Math.max(160, Math.min(420, availableDp - 300));
+    content.addView(scroll, new LinearLayout.LayoutParams(-1, dp(listHeight)));
+    Runnable[] refresh = new Runnable[1];
+    refresh[0] = () -> {
+      items.removeAllViews();
+      List<String> order = new ArrayList<>(favorites);
+      for (int index = 0; index < order.size(); index++) {
+        final String id = order.get(index);
+        final int position = index;
+        String name = favoriteName(id);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(2), dp(8), dp(2));
+        TextView nameView = new TextView(this);
+        nameView.setText(name);
+        nameView.setTextSize(16);
+        nameView.setSingleLine(true);
+        nameView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        row.addView(nameView, new LinearLayout.LayoutParams(0, dp(52), 1));
+        nameView.setGravity(Gravity.CENTER_VERTICAL);
+        TextView up = new TextView(this);
+        up.setText("↑"); up.setTextSize(24); up.setGravity(Gravity.CENTER);
+        up.setContentDescription("Move " + name + " up");
+        up.setEnabled(position > 0); up.setAlpha(position > 0 ? 1f : .3f);
+        up.setOnClickListener(v -> { moveFavoriteTo(id, position - 1); refresh[0].run(); });
+        row.addView(up, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        TextView down = new TextView(this);
+        down.setText("↓"); down.setTextSize(24); down.setGravity(Gravity.CENTER);
+        down.setContentDescription("Move " + name + " down");
+        down.setEnabled(position < order.size() - 1); down.setAlpha(position < order.size() - 1 ? 1f : .3f);
+        down.setOnClickListener(v -> { moveFavoriteTo(id, position + 1); refresh[0].run(); });
+        row.addView(down, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        TextView handle = new TextView(this);
+        handle.setText("≡"); handle.setTextSize(26); handle.setGravity(Gravity.CENTER);
+        handle.setContentDescription("Drag to move " + name);
+        handle.setOnTouchListener((v, event) -> {
+          if (event.getActionMasked() != MotionEvent.ACTION_DOWN) return true;
+          v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+          return v.startDragAndDrop(null, new View.DragShadowBuilder(row), id, 0);
+        });
+        row.addView(handle, new LinearLayout.LayoutParams(dp(44), dp(52)));
+        row.setOnDragListener((v, event) -> {
+          switch (event.getAction()) {
+            case android.view.DragEvent.ACTION_DRAG_STARTED:
+              return event.getLocalState() instanceof String;
+            case android.view.DragEvent.ACTION_DRAG_ENTERED:
+              row.setAlpha(.55f); return true;
+            case android.view.DragEvent.ACTION_DRAG_EXITED:
+            case android.view.DragEvent.ACTION_DRAG_ENDED:
+              row.setAlpha(1f); return true;
+            case android.view.DragEvent.ACTION_DROP:
+              row.setAlpha(1f);
+              moveFavoriteTo((String)event.getLocalState(), position);
+              items.post(refresh[0]);
+              return true;
+            default: return true;
+          }
+        });
+        items.addView(row);
+      }
+    };
+    refresh[0].run();
+    AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Reorder favorites")
+        .setMessage("Drag the handle or use the arrows to move an item.")
+        .setView(content).setPositiveButton("Done", null).create();
+    close.setOnClickListener(v -> dialog.dismiss());
+    dialog.show();
   }
 
   private void renameApp(App a) {
@@ -1155,7 +1264,7 @@ public final class HomeActivity extends Activity {
   private void folderMenu(String id) {
     sheet(
         folderName(id),
-        Arrays.asList("Edit folder", "Rename", "Move up", "Move down", "Remove folder"),
+        Arrays.asList("Edit folder", "Rename", "Move up", "Move down", "Remove folder", "Reorder favorites"),
         n -> {
           if (n == 0) editFolder(id);
           else if (n == 1) {
@@ -1174,10 +1283,10 @@ public final class HomeActivity extends Activity {
                 .setNegativeButton("Cancel", null)
                 .show();
           } else if (n == 2 || n == 3) reorder(id, n == 2 ? -1 : 1);
-          else {
+          else if (n == 4) {
             favorites.remove(id);
             saveFavorites();
-          }
+          } else reorderFavoritesDialog();
         });
   }
 
@@ -1249,12 +1358,16 @@ public final class HomeActivity extends Activity {
             "Home widgets",
             "Clock & home layout",
             "Arlecchino full-screen gestures: " + (prefs.getBoolean("fullScreenControls", true) ? "on" : "off"),
-            "Dual SIM signal access");
+            "Dual SIM signal access",
+            "Reorder favorites");
     sheet(
         "Arlecchino settings",
         labels,
         n -> {
           switch (n) {
+            case 16:
+              reorderFavoritesDialog();
+              break;
             case 15:
               if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 requestPermissions(new String[]{android.Manifest.permission.READ_PHONE_STATE}, 752);
