@@ -117,8 +117,8 @@ final class DuoStatusView extends View {
   DuoStatusView(Activity activity, Runnable settingsAction, Runnable quickSettingsAction) {
     super(activity);
     this.activity = activity; this.settingsAction = settingsAction; this.quickSettingsAction = quickSettingsAction;
-    roundedStatusTypeface = Typeface.create(getResources().getFont(R.font.duo_rounded), 800, false);
-    roundedBatteryTypeface = Typeface.create(roundedStatusTypeface, 850, false);
+    roundedStatusTypeface = Typeface.create(getResources().getFont(R.font.duo_rounded), 850, false);
+    roundedBatteryTypeface = Typeface.create(getResources().getFont(R.font.duo_rounded), 850, false);
     connectivity = activity.getSystemService(ConnectivityManager.class);
     wifi = (WifiManager)activity.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
     audio = activity.getSystemService(AudioManager.class);
@@ -283,8 +283,10 @@ final class DuoStatusView extends View {
     float cx = width / 2f, cy = 52;
     paint.setTypeface(roundedStatusTypeface);
     paint.setTextAlign(Paint.Align.CENTER); paint.setStyle(Paint.Style.FILL); paint.setColor(Color.WHITE);
-    paint.setShadowLayer(1.5f, 0, .5f, 0xAA000000); paint.setTextSize(15);
+    paint.setShadowLayer(.7f, 0, .4f, 0x88000000); paint.setTextSize(15.2f);
+    paint.setTextScaleX(.95f);
     canvas.drawText(DateFormat.format(DateFormat.is24HourFormat(activity) ? "HH:mm" : "h:mm", Calendar.getInstance()).toString(), cx, 18, paint);
+    paint.setTextScaleX(1);
     paint.clearShadowLayer();
     canvas.save();
     canvas.scale(1.08f, 1.08f, cx, cy);

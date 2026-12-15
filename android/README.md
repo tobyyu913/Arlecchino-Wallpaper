@@ -4,14 +4,14 @@ An independently implemented, minimalist Android launcher with the Arlecchino cu
 
 ## Install and setup
 
-Current source builds **Android 1.80** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.80.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later. The launcher home screen stays in portrait orientation; other apps control their own orientation.
+Current source builds **Android 1.83** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.83.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later. The launcher home screen stays in portrait orientation; other apps control their own orientation.
 
 1. Install the APK and open **Arlecchino Home**.
 2. Tap **Choose favorites** and select your home-screen apps.
 3. Tap **Make this your home screen** and confirm Arlecchino Home in Android's home-app picker.
 4. Tap **Enable curtain wallpaper** if the wallpaper is not already active, then confirm it in the system wallpaper picker.
 
-Version 1.80 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
+Version 1.83 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
 
 The Duo status glyph uses artwork from [Apple Support's iPhone status icon guide](https://support.apple.com/guide/iphone/learn-the-meaning-of-iphone-status-icons-iphef7bb57dc/ios). The battery arc reflects the live battery percentage. The four lower dots show Android media volume. On mobile data, the upper bars show the data SIM. Choose Dual SIM signal access in launcher settings to enable readings for the lower row. Dim segments indicate unavailable or inactive signal.
 
@@ -106,4 +106,4 @@ java -cp work/android-tests com.tobyyu.arlecchinowallpaper.AppIndexTest
 
 Run `./scripts/test-android-music.sh EMULATOR_SERIAL [ADB_PORT]` on a disposable emulator for real MediaSession callback/transport tests. It refuses physical devices because it grants notification access for synthetic test sessions. Pass `TransitionTests` as a third argument to check intermediate departure frames, synchronized fades, quick-release settling and canceling back to favorites. The music tests cover title/artist updates, play/pause, previous/next, resume, active-player changes and destroyed sessions. `NavigationTests` checks edge reservations, native Back, search dismissal, cancellation, Home and Recents. `DuoStatusTests` checks live battery data, read-only status, native-bar hiding/restoration, background cleanup and returning Home. These suites are emulator-only; the status suite temporarily sets and then resets an emulator battery fixture.
 
-The Duo clock uses [Nunito](https://github.com/google/fonts/tree/main/ofl/nunito), distributed under the SIL Open Font License; see [NUNITO-OFL.txt](NUNITO-OFL.txt).
+The Duo clock and battery number use [Nunito](https://github.com/google/fonts/tree/main/ofl/nunito), distributed under the SIL Open Font License; see [NUNITO-OFL.txt](NUNITO-OFL.txt).
