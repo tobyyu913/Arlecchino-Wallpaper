@@ -52,7 +52,7 @@ if [ ! -f "$KEYDIR/release.jks" ]; then
       -alias arlecchino -keyalg RSA -keysize 3072 -validity 10000 \
       -dname 'CN=Arlecchino Wallpaper' -storetype JKS
 fi
-APK="$ROOT/outputs/Duo-Status-Android-1.3.apk"
+APK="$ROOT/outputs/Duo-Status-Android-1.5.apk"
 "$TOOLS/apksigner" sign --ks "$KEYDIR/release.jks" --ks-key-alias arlecchino --ks-pass "file:$KEYDIR/password.txt" --out "$APK" "$BUILD/aligned.apk"
 "$TOOLS/apksigner" verify --verbose "$APK"
 "$TOOLS/zipalign" -c -p 4 "$APK"

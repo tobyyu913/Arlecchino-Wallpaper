@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.tobyyu.arlecchinowallpaper" android:versionCode="86" android:versionName="1.77">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.tobyyu.arlecchinowallpaper" android:versionCode="89" android:versionName="1.80">
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
@@ -19,7 +19,7 @@
     </queries>
     <application android:label="Arlecchino Home" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@drawable/icon" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="false" />
-        <activity android:configChanges="uiMode" android:name=".HomeActivity" android:label="Arlecchino Home" android:enableOnBackInvokedCallback="true" android:exported="true" android:launchMode="singleTask" android:excludeFromRecents="true" android:clearTaskOnLaunch="true">
+        <activity android:configChanges="uiMode" android:name=".HomeActivity" android:label="Arlecchino Home" android:screenOrientation="portrait" android:enableOnBackInvokedCallback="true" android:exported="true" android:launchMode="singleTask" android:excludeFromRecents="true" android:clearTaskOnLaunch="true">
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
                 <category android:name="android.intent.category.DEFAULT" />

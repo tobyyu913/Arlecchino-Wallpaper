@@ -21,6 +21,7 @@ final class DuoStatusView extends View {
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Typeface roundedStatusTypeface;
+  private final Typeface roundedBatteryTypeface;
   private final ConnectivityManager connectivity;
   private final WifiManager wifi;
   private final AudioManager audio;
@@ -117,6 +118,7 @@ final class DuoStatusView extends View {
     super(activity);
     this.activity = activity; this.settingsAction = settingsAction; this.quickSettingsAction = quickSettingsAction;
     roundedStatusTypeface = Typeface.create(getResources().getFont(R.font.duo_rounded), 800, false);
+    roundedBatteryTypeface = Typeface.create(roundedStatusTypeface, 850, false);
     connectivity = activity.getSystemService(ConnectivityManager.class);
     wifi = (WifiManager)activity.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
     audio = activity.getSystemService(AudioManager.class);
@@ -289,10 +291,13 @@ final class DuoStatusView extends View {
     // Apple’s complete image is drawn at its original aspect ratio. Separate
     // clips let the original dots reflect volume and replace Wi-Fi for data.
     float iconWidth = 34, iconHeight = iconWidth * appleFull.getHeight() / appleFull.getWidth();
-    float left = cx - iconWidth / 2f, top = 34;
+    // The unplugged number overlaps the arc's top edge, as in the reference.
+    // Keep the charging artwork in its existing position.
+    float left = cx - iconWidth / 2f, top = charging ? 34 : 29.5f;
     String arcLabel = battery >= 0 && !charging ? batteryText() : null;
-    float arcLabelSize = 10f;
+    float arcLabelSize = 10.3f;
     if (arcLabel != null) {
+      paint.setTypeface(roundedBatteryTypeface);
       paint.setTextSize(arcLabelSize);
       float measured = paint.measureText(arcLabel);
       if (measured > iconWidth * .48f) arcLabelSize *= iconWidth * .48f / measured;
@@ -306,8 +311,14 @@ final class DuoStatusView extends View {
     canvas.clipRect(left, top, left + iconWidth, top + iconHeight * .80f);
     if (arcLabel != null) {
       paint.setTextSize(arcLabelSize);
-      float halfGap = paint.measureText(arcLabel) / 2f + 1.5f;
-      canvas.clipOutRect(cx - halfGap, top - 6, cx + halfGap, top + 6);
+      float halfGap = paint.measureText(arcLabel) / 2f + 1.2f;
+      Path labelGap = new Path();
+      labelGap.moveTo(cx - halfGap + 1.5f, top - 6);
+      labelGap.lineTo(cx + halfGap - 1.5f, top - 6);
+      labelGap.lineTo(cx + halfGap + 1.5f, top + 7);
+      labelGap.lineTo(cx - halfGap - 1.5f, top + 7);
+      labelGap.close();
+      canvas.clipOutPath(labelGap);
     }
     if (charging) canvas.clipRect(left + iconWidth * .18f, top + iconHeight * .28f,
         left + iconWidth * .82f, top + iconHeight * .72f);
@@ -410,10 +421,11 @@ final class DuoStatusView extends View {
     if (battery >= 0) {
       paint.setColor(activelyCharging ? 0xFF66D98A : battery <= 20 ? 0xFFFF777F
           : saver ? 0xFFFFD166 : Color.WHITE);
+      if (!charging) paint.setTypeface(roundedBatteryTypeface);
       paint.setTextSize(charging ? 9 : arcLabelSize);
       paint.setShadowLayer(1f, 0, .5f, 0xAA000000);
       canvas.drawText(charging ? batteryText() + "%" : arcLabel, cx,
-          charging ? top + iconHeight + 13 : top + 3, paint);
+          charging ? top + iconHeight + 13 : top + 7.5f, paint);
       paint.clearShadowLayer();
     }
     canvas.restore();
