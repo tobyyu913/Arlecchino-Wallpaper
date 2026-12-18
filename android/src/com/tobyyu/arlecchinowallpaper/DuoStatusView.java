@@ -466,8 +466,7 @@ final class DuoStatusView extends View {
       paint.setAlpha(255);
     }
     if (battery >= 0) {
-      paint.setColor(layerActive ? 0xFF66D98A : battery <= 20 ? 0xFFFF777F
-          : saver ? 0xFFFFD166 : Color.WHITE);
+      paint.setColor(layerActive ? 0xFF66D98A : battery <= 20 ? 0xFFFF777F : Color.WHITE);
       if (!plugged) paint.setTypeface(roundedBatteryTypeface);
       paint.setTextSize(plugged ? 9 : arcLabelSize);
       paint.setShadowLayer(1f, 0, .5f, 0xAA000000);

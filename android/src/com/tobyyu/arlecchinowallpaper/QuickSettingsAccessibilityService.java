@@ -65,7 +65,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
     bottomArmed = armed;
     if (bottomStrip != null && windows != null && bottomStrip.isAttachedToWindow()) {
       WindowManager.LayoutParams p = (WindowManager.LayoutParams) bottomStrip.getLayoutParams();
-      p.height = Math.round((armed ? 36 : 5) * getResources().getDisplayMetrics().density);
+      p.height = Math.round((armed ? 12 : 5) * getResources().getDisplayMetrics().density);
       try { windows.updateViewLayout(bottomStrip, p); } catch (RuntimeException ignored) {}
       bottomStrip.invalidate();
     }
@@ -222,6 +222,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
   }
 
   @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+    windowGeneration++;
     CharSequence packageName = event.getPackageName();
     if (packageName != null) {
       String reported = packageName.toString();
@@ -260,7 +261,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
   private void installStrips() {
     if (overlayReady || windows == null) return;
     float density = getResources().getDisplayMetrics().density;
-    int edge = Math.round(26 * density);
+    int edge = Math.round(8 * density);
     int bottom = Math.round(5 * density);
     try {
       addStrip(new GestureStrip(Kind.LEFT), edge, -1, Gravity.LEFT | Gravity.TOP);
@@ -300,7 +301,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
     if (bottomArmed != armed) setBottomArmed(armed);
     for (View strip : strips) {
       Kind kind = (Kind) strip.getTag();
-      boolean visible = !locked && (kind == Kind.BOTTOM ? !keyboard && (home || systemNavigationVisible) : (!home || keyboard));
+      boolean visible = !forwarding && !locked && (kind == Kind.BOTTOM ? !keyboard && (home || systemNavigationVisible) : (!home || keyboard));
       strip.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
   }
@@ -352,13 +353,56 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
         .putBoolean("navHiddenByArlecchino", false).apply();
   }
 
+  private boolean forwarding;
+  private int windowGeneration;
+
+  // An overlay owns the entire touch stream after DOWN. Hide all strips (including
+  // overlapping corners) for a frame before sending a confirmed tap underneath.
+  private void forwardTap(View source, float x, float y, int generation) {
+    if (forwarding || !source.isShown() || generation != windowGeneration) return;
+    forwarding = true;
+    updateStrips();
+    Runnable restore = () -> {
+      forwarding = false;
+      updateStrips();
+    };
+    main.postDelayed(restore, 400);
+    main.postDelayed(() -> {
+      KeyguardManager lock = getSystemService(KeyguardManager.class);
+      if (!forwarding || generation != windowGeneration || !strips.contains(source)
+          || (lock != null && lock.isKeyguardLocked())) return;
+      android.graphics.Path point = new android.graphics.Path();
+      point.moveTo(x, y);
+      android.accessibilityservice.GestureDescription tap =
+          new android.accessibilityservice.GestureDescription.Builder()
+              .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(point, 0, 40))
+              .build();
+      GestureResultCallback callback = new GestureResultCallback() {
+        @Override public void onCompleted(android.accessibilityservice.GestureDescription gesture) {
+          main.removeCallbacks(restore);
+          restore.run();
+        }
+        @Override public void onCancelled(android.accessibilityservice.GestureDescription gesture) {
+          main.removeCallbacks(restore);
+          restore.run();
+        }
+      };
+      if (!dispatchGesture(tap, callback, main)) {
+        main.removeCallbacks(restore);
+        restore.run();
+      }
+    }, 32);
+  }
+
   private enum Kind { LEFT, RIGHT, BOTTOM }
 
   private final class GestureStrip extends View {
     private final Kind kind;
     private float downX, downY;
     private long downTime;
-    private boolean tracking;
+    private boolean tracking, tapCandidate;
+    private int downGeneration;
+    private final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
     private float feedbackProgress;
     private final android.graphics.Paint handlePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
@@ -375,7 +419,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
       if (kind != Kind.BOTTOM || !bottomArmed) return;
       float d = getResources().getDisplayMetrics().density;
       handlePaint.setColor(0xDDFFFFFF);
-      float cx = getWidth() / 2f, bottom = getHeight() - 6 * d;
+      float cx = getWidth() / 2f, bottom = getHeight() - 3 * d;
       float half = (54 + 8 * feedbackProgress) * d;
       bottom -= 3 * d * feedbackProgress;
       canvas.drawRoundRect(cx - half, bottom - 4 * d, cx + half, bottom, 2 * d, 2 * d, handlePaint);
@@ -385,10 +429,14 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
       int action = event.getActionMasked();
       if (action == MotionEvent.ACTION_DOWN) {
         downX = event.getRawX(); downY = event.getRawY(); downTime = android.os.SystemClock.uptimeMillis();
-        tracking = true;
+        tracking = tapCandidate = true;
+        downGeneration = windowGeneration;
         return true;
       }
       if (!tracking) return true;
+      if (event.getPointerCount() > 1) action = MotionEvent.ACTION_CANCEL;
+      if (Math.hypot(event.getRawX() - downX, event.getRawY() - downY) > slop)
+        tapCandidate = false;
       if (action == MotionEvent.ACTION_MOVE && kind == Kind.BOTTOM) {
         float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
         feedbackProgress = Math.max(0, Math.min(1, -dy / (100 * getResources().getDisplayMetrics().density)));
@@ -404,6 +452,10 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
         float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
         float threshold = 48 * getResources().getDisplayMetrics().density;
         long held = android.os.SystemClock.uptimeMillis() - downTime;
+        if (tapCandidate && held < android.view.ViewConfiguration.getLongPressTimeout()) {
+          forwardTap(this, downX, downY, downGeneration);
+          return true;
+        }
         if (kind == Kind.LEFT && dx > threshold && Math.abs(dx) > Math.abs(dy) * 1.2f)
           performSystemAction(GLOBAL_ACTION_BACK);
         else if (kind == Kind.RIGHT && dx < -threshold && Math.abs(dx) > Math.abs(dy) * 1.2f)

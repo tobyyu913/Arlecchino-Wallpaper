@@ -56,6 +56,7 @@ public final class HomeActivity extends Activity {
   private DuoStatusView duoStatus;
   private View navigationHandle;
   private boolean navigationGestureStream;
+  private boolean edgeChildActive;
   private float navigationDownX, navigationDownY;
   private long navigationDownTime;
   private boolean statusTouchStream;
@@ -1922,6 +1923,15 @@ public final class HomeActivity extends Activity {
     edgeGesture = false; edgePointer = -1; intercepted = false; systemGestureStream = false;
   }
 
+  private void cancelEdgeChild(MotionEvent event) {
+    if (!edgeChildActive) return;
+    edgeChildActive = false;
+    MotionEvent cancel = MotionEvent.obtain(event);
+    cancel.setAction(MotionEvent.ACTION_CANCEL);
+    super.dispatchTouchEvent(cancel);
+    cancel.recycle();
+  }
+
   private void handNavigationGestureToAlphabet(MotionEvent event) {
     navigationGestureStream = false;
     edgeGesture = true;
@@ -1943,9 +1953,10 @@ public final class HomeActivity extends Activity {
       boolean bottomNavigation = false;
       boolean edgeNavigation = fullScreen && downY >= dp(72)
           && downY < root.getHeight() - dp(36)
-          && (downX < dp(26) || downX >= root.getWidth() - dp(26));
+          && (downX < dp(8) || downX >= root.getWidth() - dp(8));
       navigationGestureStream = bottomNavigation || edgeNavigation;
       if (navigationGestureStream) {
+        edgeChildActive = super.dispatchTouchEvent(e);
         navigationDownX = downX;
         navigationDownY = downY;
         navigationDownTime = SystemClock.uptimeMillis();
@@ -1986,6 +1997,20 @@ public final class HomeActivity extends Activity {
       }
     }
     if (navigationGestureStream) {
+      if (edgeChildActive) {
+        float inward = (e.getX() - navigationDownX) * (navigationDownX < root.getWidth() / 2f ? 1 : -1);
+        float vertical = Math.abs(e.getY() - navigationDownY);
+        boolean swipe = (inward > dp(14) && inward > vertical * 1.2f)
+            || (vertical > dp(14) && vertical > Math.abs(inward) * 1.15f);
+        if (!swipe || e.getPointerCount() > 1 || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+          if (e.getActionMasked() != MotionEvent.ACTION_MOVE) {
+            edgeChildActive = navigationGestureStream = false;
+          }
+          super.dispatchTouchEvent(e);
+          return true;
+        }
+        cancelEdgeChild(e);
+      }
       if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
         boolean fromSide = navigationDownY < root.getHeight() - dp(36);
         float dx = e.getX() - navigationDownX;
@@ -2008,11 +2033,11 @@ public final class HomeActivity extends Activity {
           return true;
         }
         int action = -1;
-        if (!fromBottom && Math.abs(dx) > dp(48)) {
+        if (!fromBottom && Math.abs(dx) > dp(48) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
           action = android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK;
         } else if (fromBottom && Math.abs(dx) > dp(48) && Math.abs(dx) > Math.abs(dy)) {
           action = android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS;
-        } else if (dy < -dp(52)) {
+        } else if (fromBottom && dy < -dp(52)) {
           action = duration >= 220
               ? android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS
               : android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME;
