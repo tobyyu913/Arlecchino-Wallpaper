@@ -20,7 +20,7 @@ public final class NotificationTests extends Instrumentation {
       String full=HomeNotifications.expandedText(n);
       check(full.contains(n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().trim()) && full.length()>240,"Expanded content supplied by Android was truncated");
       PendingIntent open=PendingIntent.getBroadcast(context,812,new Intent(context.getPackageName()+".TEST_OPEN").setPackage(context.getPackageName()),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-      HomeNotifications.Preview preview=new HomeNotifications.Preview("test","Short preview",full,open,0,null);
+      HomeNotifications.Preview preview=new HomeNotifications.Preview(android.os.Process.myUserHandle(), "test","Short preview",full,open,0,null);
       runOnMainSync(()->{
         body=new TextView(activity);actions=new LinearLayout(activity);actions.setOrientation(LinearLayout.VERTICAL);
         LinearLayout fixture=new LinearLayout(activity);fixture.setOrientation(LinearLayout.VERTICAL);fixture.addView(body);fixture.addView(actions);
@@ -47,7 +47,7 @@ public final class NotificationTests extends Instrumentation {
       runOnMainSync(()->{
         activity.bindNotification(body,actions,"other-app","Other app",null,"Recently used");
         check(!body.isClickable()&&actions.getVisibility()==View.GONE&&body.getMaxLines()==3,"Recycled row leaked notification state");
-        HomeNotifications.Preview replacement=new HomeNotifications.Preview("replacement","New preview","New full text",null,1,null);
+        HomeNotifications.Preview replacement=new HomeNotifications.Preview(android.os.Process.myUserHandle(), "replacement","New preview","New full text",null,1,null);
         activity.bindNotification(body,actions,"test-app","Test app",replacement,"");
         check(body.getMaxLines()==3,"Different notification inherited expansion");
         body.performClick();check("New full text".contentEquals(body.getText()),"Non-actionable notification did not expand");

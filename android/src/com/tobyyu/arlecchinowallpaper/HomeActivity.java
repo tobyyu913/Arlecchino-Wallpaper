@@ -24,6 +24,7 @@ public final class HomeActivity extends Activity {
   private static final int INK = 0xFFF8F4F1, MUTED = 0xFFCBC2C5, ACCENT = 0xFFF2A2B0;
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private final Map<String, App> dualApps = new HashMap<>();
   private final List<App> apps = new ArrayList<>();
   private final List<Row> rows = new ArrayList<>();
   private final Map<String, String> expandedNotifications = new HashMap<>();
@@ -101,6 +102,20 @@ public final class HomeActivity extends Activity {
   private static final class App {
     final String id, pkg, label;
     final ResolveInfo info;
+    final LauncherActivityInfo other;
+    final ComponentName component;
+    final UserHandle user;
+
+    App(LauncherActivityInfo activity, long serial, String suffix) {
+      info = null;
+      other = activity;
+      user = activity.getUser();
+      component = activity.getComponentName();
+      pkg = component.getPackageName();
+      id = component.flattenToString() + "#" + serial;
+      label = activity.getLabel() + " · " + suffix;
+      installed = activity.getFirstInstallTime();
+    }
     final long installed;
 
     App(ResolveInfo info, String label, long installed) {
@@ -108,7 +123,10 @@ public final class HomeActivity extends Activity {
       this.label = label;
       this.installed = installed;
       pkg = info.activityInfo.packageName;
-      id = new ComponentName(pkg, info.activityInfo.name).flattenToString();
+      other = null;
+      user = android.os.Process.myUserHandle();
+      component = new ComponentName(pkg, info.activityInfo.name);
+      id = component.flattenToString();
     }
   }
 
@@ -428,6 +446,7 @@ public final class HomeActivity extends Activity {
     register(time);
     register(new IntentFilter(HomeNotifications.CHANGED));
     registered = true;
+    getSystemService(LauncherApps.class).registerCallback(profileChanges, ui);
     loadApps();
     homeWidgets.pin(getIntent());
   }
@@ -519,9 +538,9 @@ public final class HomeActivity extends Activity {
         if (packPackage.equals("@outline")) {
           image = AiIcons.icon(this, app.pkg);
           if (image == null) image = new MinimalIcon(app.pkg, app.label);
-        } else image = pack.icon(app.id, packPackage);
+        } else image = pack.icon(app.component.flattenToString(), packPackage);
         if (image == null && !packPackage.isEmpty()) image = AiIcons.icon(this, app.pkg);
-        if (image == null) image = app.info.loadIcon(getPackageManager());
+        if (image == null) image = app.other == null ? app.info.loadIcon(getPackageManager()) : app.other.getBadgedIcon(0);
         Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         image.setBounds(0, 0, size, size); image.draw(new Canvas(bitmap));
         image = new BitmapDrawable(getResources(), bitmap);
@@ -543,6 +562,17 @@ public final class HomeActivity extends Activity {
     for (App a : apps) if (a.id.equals(id)) return a;
     return null;
   }
+
+  private final LauncherApps.Callback profileChanges = new LauncherApps.Callback() {
+    private void refresh(UserHandle user) {
+      if (!dead && !android.os.Process.myUserHandle().equals(user)) loadApps();
+    }
+    public void onPackageAdded(String pkg, UserHandle user) { refresh(user); }
+    public void onPackageRemoved(String pkg, UserHandle user) { refresh(user); }
+    public void onPackageChanged(String pkg, UserHandle user) { refresh(user); }
+    public void onPackagesAvailable(String[] pkgs, UserHandle user, boolean replacing) { refresh(user); }
+    public void onPackagesUnavailable(String[] pkgs, UserHandle user, boolean replacing) { refresh(user); }
+  };
 
   private void loadApps() {
     final int token = ++generation;
@@ -570,12 +600,48 @@ public final class HomeActivity extends Activity {
         } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
         }
       }
+      LauncherApps launcher = getSystemService(LauncherApps.class);
+      UserManager users = getSystemService(UserManager.class);
+      Set<UserHandle> profiles = new LinkedHashSet<>(users.getUserProfiles());
+      try { profiles.addAll(launcher.getProfiles()); } catch (RuntimeException ignored) {}
+      for (UserHandle user : profiles) {
+        if (user.equals(android.os.Process.myUserHandle())) continue;
+        try {
+          long serial = users.getSerialNumberForUser(user);
+          if (serial < 0) continue;
+          String suffix = "Profile " + serial;
+          for (LauncherActivityInfo entry : launcher.getActivityList(null, user)) {
+            if (!user.equals(entry.getUser()) || getPackageName().equals(entry.getComponentName().getPackageName())) continue;
+            try {
+              App a = new App(entry, serial, suffix);
+              if (!seen.add(a.id)) continue;
+              result.add(a);
+              String name = prefs.getString("name:" + a.id, a.label);
+              loadedSections.put(name, AppIndex.section(name));
+            } catch (RuntimeException unavailable) { /* Package changed during enumeration. */ }
+          }
+        } catch (RuntimeException unavailable) { /* Profile locked or restricted by the OS. */ }
+      }
       ui.post(() -> {
         if (dead || token != generation) return;
         iconPack = loadedPack; iconPackReady = true;
         sectionCache.clear(); sectionCache.putAll(loadedSections);
         apps.clear();
-        apps.addAll(result);
+        dualApps.clear();
+        for (App a : result) {
+          String original = a.component.flattenToString();
+          if (a.other != null && seen.contains(original)
+              && UserHandle.getUserHandleForUid(999 * 100000).equals(a.user)
+              && "Xiaomi".equalsIgnoreCase(Build.MANUFACTURER)) {
+            dualApps.put(original, a);
+          } else apps.add(a);
+        }
+        if (!dualApps.isEmpty()) {
+          Set<String> merged = new LinkedHashSet<>();
+          for (String key : favorites) merged.add(groupId(key));
+          favorites.clear();
+          favorites.addAll(merged);
+        }
         rebuild();
       });
     });
@@ -698,21 +764,52 @@ public final class HomeActivity extends Activity {
     rail.invalidate();
   }
 
+  private void appDetails(App a) {
+    try {
+      getSystemService(LauncherApps.class).startAppDetailsActivity(a.component, a.user, null, null);
+    } catch (RuntimeException unavailable) {
+      Toast.makeText(this, "App info unavailable", Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  private String groupId(String key) {
+    for (App copy : dualApps.values())
+      if (copy.id.equals(key)) return copy.component.flattenToString();
+    return key;
+  }
+
   private void launch(App a) {
+    App copy = dualApps.get(a.id);
+    if (copy == null) {
+      openApp(a, false);
+      return;
+    }
+    hideKeyboard();
+    sheet(label(a), Arrays.asList("Original", "Dual app"),
+        index -> openApp(index == 0 ? a : copy, true));
+  }
+
+  private void openApp(App a, boolean selected) {
     try {
       Intent i =
           new Intent(Intent.ACTION_MAIN)
               .addCategory(Intent.CATEGORY_LAUNCHER)
-              .setComponent(ComponentName.unflattenFromString(a.id))
+              .setComponent(a.component)
               .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
       hideKeyboard();
-      startActivity(i);
+      if (selected) {
+        int profile = a.other == null ? 0 : 999;
+        i.putExtra("android.intent.extra.xspace_userid_selected", profile);
+        i.putExtra("android.intent.extra.xspace_cached_uid", profile);
+        startActivity(i);
+      } else if (a.other == null) startActivity(i);
+      else getSystemService(LauncherApps.class).startMainActivity(a.component, a.user, null, null);
       prefs
           .edit()
           .putLong("last:" + a.id, System.currentTimeMillis())
           .putInt("count:" + a.id, prefs.getInt("count:" + a.id, 0) + 1)
           .apply();
-    } catch (ActivityNotFoundException | SecurityException e) {
+    } catch (RuntimeException e) {
       Toast.makeText(this, "App unavailable", Toast.LENGTH_SHORT).show();
       loadApps();
     }
@@ -847,6 +944,7 @@ public final class HomeActivity extends Activity {
                 "Hide app",
                 "App info",
                 "Uninstall"));
+    if (a.other != null) actions.remove("Uninstall");
     if (pinned) {
       actions.add("Reorder favorites");
       actions.add("Move up");
@@ -882,9 +980,7 @@ public final class HomeActivity extends Activity {
               saveFavorites();
               break;
             case "App info":
-              startActivity(
-                  new Intent(
-                      Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)));
+              appDetails(a);
               break;
             case "Uninstall":
               startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)));
@@ -1045,7 +1141,7 @@ public final class HomeActivity extends Activity {
   private void appPopup(App a) {
     List<String> labels = new ArrayList<>();
     List<Runnable> actions = new ArrayList<>();
-    HomeNotifications.Preview notification = HomeNotifications.latest(a.pkg);
+    HomeNotifications.Preview notification = HomeNotifications.latest(a.pkg, a.user);
     if (notification != null) {
       labels.add(notification.text);
       actions.add(() -> { expandedNotifications.put(a.id, notification.key); adapter.notifyDataSetChanged(); });
@@ -1067,7 +1163,7 @@ public final class HomeActivity extends Activity {
                         | LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
                         | LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
         List<ShortcutInfo> shortcuts =
-            launcher.getShortcuts(query, android.os.Process.myUserHandle());
+            launcher.getShortcuts(query, a.user);
         if (shortcuts != null)
           for (ShortcutInfo shortcut : shortcuts) {
             if (!shortcut.isEnabled()) continue;
@@ -1085,15 +1181,13 @@ public final class HomeActivity extends Activity {
             });
           }
       }
-    } catch (SecurityException ignored) {
+    } catch (RuntimeException ignored) {
     }
     labels.add("Open " + label(a));
     actions.add(() -> launch(a));
     labels.add("App info");
     actions.add(() ->
-        startActivity(
-            new Intent(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg))));
+        appDetails(a));
     sheet(label(a), labels, n -> actions.get(n).run());
   }
 
@@ -1180,7 +1274,10 @@ public final class HomeActivity extends Activity {
     List<String> ids = new ArrayList<>();
     try {
       JSONArray values = new JSONArray(prefs.getString(id + ":apps", "[]"));
-      for (int i = 0; i < values.length(); i++) ids.add(values.getString(i));
+      for (int i = 0; i < values.length(); i++) {
+        String key = groupId(values.getString(i));
+        if (!ids.contains(key)) ids.add(key);
+      }
     } catch (JSONException ignored) {
     }
     return ids;
@@ -1848,6 +1945,7 @@ public final class HomeActivity extends Activity {
     BackNavigation.unregister(this, backCallback);
     cancelFavoritesDeparture();
     if (musicPlayer != null) musicPlayer.stop();
+    if (registered) getSystemService(LauncherApps.class).unregisterCallback(profileChanges);
     if (registered) unregisterReceiver(changes);
     worker.shutdownNow();
     iconWorker.shutdownNow();
@@ -2211,7 +2309,7 @@ public final class HomeActivity extends Activity {
       line.setContentDescription(label(a) + (favorites.contains(a.id) ? ", favorite" : ""));
       if (showIcons) requestIcon(a, icon);
       else icon.setTag(null);
-      HomeNotifications.Preview n = HomeNotifications.latest(a.pkg);
+      HomeNotifications.Preview n = HomeNotifications.latest(a.pkg, a.user);
       boolean recent = searching && search.getText().length() == 0;
       bindNotification(preview, notificationActions, a.id, label(a), n,
           recent ? (prefs.getLong("last:" + a.id, 0) > 0 ? "Recently used" : "Recently installed") : "");

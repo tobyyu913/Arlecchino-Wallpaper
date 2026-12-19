@@ -16,11 +16,13 @@ public final class HomeNotifications extends NotificationListenerService {
   static final class Preview {
     final String key, text, fullText;
     final PendingIntent action;
+    final android.os.UserHandle user;
     final long time;
     final Notification.Action replyAction;
 
     Preview(
-        String key, String text, String fullText, PendingIntent action, long time, Notification.Action replyAction) {
+        android.os.UserHandle user, String key, String text, String fullText, PendingIntent action, long time, Notification.Action replyAction) {
+      this.user = user;
       this.key = key;
       this.text = text;
       this.fullText = fullText;
@@ -52,12 +54,12 @@ public final class HomeNotifications extends NotificationListenerService {
 
   private static final Map<String, Map<String, Preview>> notifications = new HashMap<>();
 
-  static synchronized Preview latest(String packageName) {
+  static synchronized Preview latest(String packageName, android.os.UserHandle user) {
     Map<String, Preview> entries = notifications.get(packageName);
     Preview latest = null;
     if (entries != null)
       for (Preview entry : entries.values())
-        if (latest == null || entry.time > latest.time) latest = entry;
+        if (user.equals(entry.user) && (latest == null || entry.time > latest.time)) latest = entry;
     return latest;
   }
 
@@ -132,7 +134,7 @@ public final class HomeNotifications extends NotificationListenerService {
         }
     entries.put(
         item.getKey(),
-        new Preview(item.getKey(), text, fullText, n.contentIntent, item.getPostTime(), reply));
+        new Preview(item.getUser(), item.getKey(), text, fullText, n.contentIntent, item.getPostTime(), reply));
   }
 
   @Override
