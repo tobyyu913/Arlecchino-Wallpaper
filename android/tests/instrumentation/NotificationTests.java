@@ -11,7 +11,7 @@ public final class NotificationTests extends Instrumentation {
   void check(boolean ok,String reason){if(!ok)throw new AssertionError(reason);}
   @Override public void onCreate(Bundle args){super.onCreate(args);start();}
   @Override public void onStart(){Bundle result=new Bundle();Context context=getTargetContext();AtomicInteger opens=new AtomicInteger();
-    BroadcastReceiver receiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){opens.incrementAndGet();}};
+    BroadcastReceiver receiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){opens.addAndGet(i.getIntExtra("weight",1));}};
     context.registerReceiver(receiver,new IntentFilter(context.getPackageName()+".TEST_OPEN"),Context.RECEIVER_NOT_EXPORTED);
     try{
       activity=(HomeActivity)startActivitySync(new Intent(context,HomeActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -43,7 +43,20 @@ public final class NotificationTests extends Instrumentation {
         ((LinearLayout)actions.getChildAt(0)).getChildAt(0).performClick();
       });
       long deadline=SystemClock.uptimeMillis()+2000;while(opens.get()==0&&SystemClock.uptimeMillis()<deadline)SystemClock.sleep(20);
-      check(opens.get()==1,"Explicit open must send intent exactly once");open.cancel();
+      check(opens.get()==1,"Explicit open must send intent exactly once" );
+      PendingIntent dual=PendingIntent.getBroadcast(context,813,new Intent(context.getPackageName()+".TEST_OPEN").setPackage(context.getPackageName()).putExtra("weight",10),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+      LinearLayout shared=new LinearLayout(activity);
+      runOnMainSync(()->{
+        activity.addSharedNotification(shared,"Test","Original",preview);
+        activity.addSharedNotification(shared,"Test","Dual app",new HomeNotifications.Preview(UserHandle.getUserHandleForUid(99900000),"dual","Second","Second",dual,1,null));
+        ((LinearLayout)shared.getChildAt(2)).getChildAt(0).performClick();
+      });
+      deadline=SystemClock.uptimeMillis()+2000;while(opens.get()==1&&SystemClock.uptimeMillis()<deadline)SystemClock.sleep(20);
+      check(opens.get()==11,"Dual tap must send only dual intent");
+      runOnMainSync(()->((LinearLayout)shared.getChildAt(0)).getChildAt(0).performClick());
+      deadline=SystemClock.uptimeMillis()+2000;while(opens.get()==11&&SystemClock.uptimeMillis()<deadline)SystemClock.sleep(20);
+      check(opens.get()==12,"Original tap must send only original intent");
+      dual.cancel();open.cancel();
       runOnMainSync(()->{
         activity.bindNotification(body,actions,"other-app","Other app",null,"Recently used");
         check(!body.isClickable()&&actions.getVisibility()==View.GONE&&body.getMaxLines()==3,"Recycled row leaked notification state");
@@ -59,7 +72,7 @@ public final class NotificationTests extends Instrumentation {
       check(HomeNotifications.expandedText(inbox).contains("First line\nSecond line"),"Inbox lines missing");
       Notification messages=new Notification.Builder(context,"test").setStyle(new Notification.MessagingStyle(new Person.Builder().setName("Me").build()).addMessage("Message body",1,new Person.Builder().setName("Sender").build())).build();
       check(HomeNotifications.expandedText(messages).contains("Sender: Message body"),"Conversation body missing");
-      result.putString("stream","PASS: inline expansion/collapse and rebind; recycled/replaced/removed notification cleanup; full text formats; only explicit Open sends intent\n");finish(Activity.RESULT_OK,result);
+      result.putString("stream","PASS: inline expansion/collapse and rebind; recycled/replaced/removed notification cleanup; full text formats; shared rows dispatch distinct intents\n");finish(Activity.RESULT_OK,result);
     }catch(Throwable t){result.putString("stream","FAIL: "+t);finish(Activity.RESULT_CANCELED,result);}
     finally{context.unregisterReceiver(receiver);}
   }

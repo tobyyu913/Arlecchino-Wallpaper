@@ -1191,12 +1191,54 @@ public final class HomeActivity extends Activity {
     sheet(label(a), labels, n -> actions.get(n).run());
   }
 
+  private void openNotification(HomeNotifications.Preview n) {
+    try {
+      n.action.send();
+    } catch (PendingIntent.CanceledException | SecurityException e) {
+      Toast.makeText(this, "This notification is no longer available", Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  void addSharedNotification(LinearLayout words, String appName, String source,
+      HomeNotifications.Preview n) {
+    LinearLayout header = new LinearLayout(this);
+    TextView message = text(source + " · " + n.text, 14, MUTED);
+    message.setMaxLines(3);
+    message.setMinHeight(dp(48));
+    message.setGravity(Gravity.CENTER_VERTICAL);
+    message.setPadding(0, dp(4), 0, dp(4));
+    header.addView(message, new LinearLayout.LayoutParams(0, -2, 1));
+    words.addView(header);
+    LinearLayout details = new LinearLayout(this);
+    details.setOrientation(LinearLayout.VERTICAL);
+    TextView full = text("", 14, MUTED);
+    LinearLayout buttons = new LinearLayout(this);
+    buttons.setOrientation(LinearLayout.VERTICAL);
+    details.addView(full);
+    details.addView(buttons);
+    words.addView(details);
+    String key = "shared:" + n.key;
+    Runnable expand = () -> {
+      expandedNotifications.put(key, n.key);
+      bindNotification(full, buttons, key, appName, n, "");
+    };
+    message.setOnClickListener(v -> {
+      if (n.action != null) openNotification(n);
+      else expand.run();
+    });
+    notificationAction(header, "More", expand);
+    header.getChildAt(1).setLayoutParams(new LinearLayout.LayoutParams(dp(48), -2));
+    full.setVisibility(View.GONE);
+    if (expandedNotifications.containsKey(key)) expand.run();
+  }
+
   void bindNotification(TextView preview, LinearLayout actions, String appId,
       String appName, HomeNotifications.Preview n, String fallback) {
     actions.removeAllViews();
     boolean expanded = n != null && n.key.equals(expandedNotifications.get(appId));
     if (!expanded) expandedNotifications.remove(appId);
     preview.setVisibility(n != null || !fallback.isEmpty() ? View.VISIBLE : View.GONE);
+    if (appId.startsWith("shared:") && !expanded) preview.setVisibility(View.GONE);
     preview.setMaxLines(expanded ? Integer.MAX_VALUE : 3);
     preview.setText(n == null ? fallback : expanded ? n.fullText : n.text);
     preview.setContentDescription(n == null ? fallback : (expanded ? "Notification from " : "Expand notification from ") + appName + ". " + preview.getText());
@@ -1214,12 +1256,7 @@ public final class HomeActivity extends Activity {
     if (!expanded) return;
     LinearLayout primary = new LinearLayout(this);
     actions.addView(primary);
-    if (n.action != null) notificationAction(primary, "Open " + appName, () -> {
-      try { n.action.send(); }
-      catch (PendingIntent.CanceledException e) {
-        Toast.makeText(this, "This notification is no longer available", Toast.LENGTH_SHORT).show();
-      }
-    });
+    if (n.action != null) notificationAction(primary, "Open " + appName, () -> openNotification(n));
     if (n.replyAction != null) notificationAction(primary, "Reply", () -> reply(n));
     if (primary.getChildCount() == 0) primary.setVisibility(View.GONE);
     LinearLayout secondary = new LinearLayout(this);
@@ -2289,6 +2326,7 @@ public final class HomeActivity extends Activity {
       LinearLayout words = (LinearLayout) line.getChildAt(1);
       TextView name = (TextView) words.getChildAt(0), preview = (TextView) words.getChildAt(1);
       LinearLayout notificationActions = (LinearLayout) words.getChildAt(2);
+      if (words.getChildCount() > 3) words.removeViews(3, words.getChildCount() - 3);
       notificationActions.removeAllViews();
       notificationActions.setVisibility(View.GONE);
       name.setTextSize(
@@ -2309,6 +2347,13 @@ public final class HomeActivity extends Activity {
       line.setContentDescription(label(a) + (favorites.contains(a.id) ? ", favorite" : ""));
       if (showIcons) requestIcon(a, icon);
       else icon.setTag(null);
+      App copy = dualApps.get(a.id);
+      if (copy != null && !all && !searching) {
+        preview.setVisibility(View.GONE);
+        for (HomeNotifications.Preview item : HomeNotifications.shared(a.pkg, a.user, copy.user))
+          addSharedNotification(words, label(a), item.user.equals(a.user) ? "Original" : "Dual app", item);
+        return line;
+      }
       HomeNotifications.Preview n = HomeNotifications.latest(a.pkg, a.user);
       boolean recent = searching && search.getText().length() == 0;
       bindNotification(preview, notificationActions, a.id, label(a), n,

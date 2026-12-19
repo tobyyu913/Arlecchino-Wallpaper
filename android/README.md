@@ -4,7 +4,7 @@ An independently implemented, minimalist Android launcher with the Arlecchino cu
 
 ## Install and setup
 
-Current source builds **Android 1.91** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.91.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later. The launcher home screen stays in portrait orientation; other apps control their own orientation.
+Current source builds **Android 1.92** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.92.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later. The launcher home screen stays in portrait orientation; other apps control their own orientation.
 
 Reorder favorites from **Arlecchino settings → Reorder favorites**, or long-press a favorite and choose **Reorder favorites**. Drag a handle or use the arrows; changes are saved immediately.
 
@@ -13,7 +13,7 @@ Reorder favorites from **Arlecchino settings → Reorder favorites**, or long-pr
 3. Tap **Make this your home screen** and confirm Arlecchino Home in Android's home-app picker.
 4. Tap **Enable curtain wallpaper** if the wallpaper is not already active, then confirm it in the system wallpaper picker.
 
-Version 1.91 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
+Version 1.92 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
 
 The Duo status glyph uses artwork from [Apple Support's iPhone status icon guide](https://support.apple.com/guide/iphone/learn-the-meaning-of-iphone-status-icons-iphef7bb57dc/ios). The battery arc reflects the live battery percentage. The four lower dots show Android media volume. On mobile data, the upper bars show the data SIM. Choose Dual SIM signal access in launcher settings to enable readings for the lower row. Dim segments indicate unavailable or inactive signal.
 
@@ -113,3 +113,5 @@ The Duo clock and battery number use [Nunito](https://github.com/google/fonts/tr
 ### Xiaomi Dual Apps
 
 When HyperOS exposes both copies, tap the shared app icon and choose **Original** or **Dual app**. Arlecchino requests the selected profile directly without Shizuku. Both choices were tested with WeChat on a Xiaomi 17 Pro Max. Other HyperOS versions may handle profile selection differently.
+
+In Favorites, notifications from both copies appear under the same icon, newest first. Tap a preview to use the notification’s own action, or tap **More** for details, dismissal and supported replies. Tapping the app icon still opens the profile chooser.

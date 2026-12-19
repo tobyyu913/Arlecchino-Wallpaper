@@ -63,6 +63,16 @@ public final class HomeNotifications extends NotificationListenerService {
     return latest;
   }
 
+  static synchronized java.util.List<Preview> shared(String pkg, android.os.UserHandle owner,
+      android.os.UserHandle clone) {
+    java.util.List<Preview> result = new java.util.ArrayList<>();
+    Map<String, Preview> entries = notifications.get(pkg);
+    if (entries != null) for (Preview n : entries.values())
+      if (owner.equals(n.user) || clone.equals(n.user)) result.add(n);
+    result.sort((a,b) -> Long.compare(b.time, a.time));
+    return result;
+  }
+
   private void notifyHome() {
     sendBroadcast(new Intent(CHANGED).setPackage(getPackageName()));
   }
