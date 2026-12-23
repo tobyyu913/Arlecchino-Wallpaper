@@ -30,7 +30,10 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-public final class CurtainWallpaperService extends WallpaperService {
+public class CurtainWallpaperService extends WallpaperService {
+    int openingResource() { return R.raw.opening; }
+    int restingResource() { return R.raw.open; }
+
     @Override public Engine onCreateEngine() { return new CurtainEngine(); }
 
     final class CurtainEngine extends Engine implements Drawable.Callback {
@@ -117,7 +120,7 @@ public final class CurtainWallpaperService extends WallpaperService {
             setOffsetNotificationsEnabled(true);
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inScaled = false;
-            restingFrame = BitmapFactory.decodeResource(getResources(), R.raw.open, options);
+            restingFrame = BitmapFactory.decodeResource(getResources(), restingResource(), options);
             IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
             filter.addAction(Intent.ACTION_SCREEN_OFF);
             filter.addAction(Intent.ACTION_USER_PRESENT);
@@ -173,7 +176,7 @@ public final class CurtainWallpaperService extends WallpaperService {
                 if (destroyed || token != generation) return;
                 AnimatedImageDrawable result = null;
                 try {
-                    Drawable decoded = ImageDecoder.decodeDrawable(ImageDecoder.createSource(getResources(), R.raw.opening));
+                    Drawable decoded = ImageDecoder.decodeDrawable(ImageDecoder.createSource(getResources(), openingResource()));
                     if (decoded instanceof AnimatedImageDrawable) result = (AnimatedImageDrawable) decoded;
                 } catch (IOException | RuntimeException error) { Log.e("ArlecchinoWallpaper", "Cannot decode opening", error); }
                 final AnimatedImageDrawable loaded = result;

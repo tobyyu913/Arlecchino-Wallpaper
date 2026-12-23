@@ -1431,6 +1431,11 @@ public final class HomeActivity extends Activity {
   @Override
   protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
+    if (request == 702) {
+      if (result == RESULT_OK && data != null && data.getData() != null)
+        VideoWallpaperService.preview(this, data.getData());
+      return;
+    }
     if (homeWidgets != null && homeWidgets.result(request, result)) return;
     if (request != 701 || result != RESULT_OK || data == null || data.getData() == null) return;
     try (java.io.InputStream input = getContentResolver().openInputStream(data.getData())) {
@@ -1479,6 +1484,23 @@ public final class HomeActivity extends Activity {
   }
 
   private final LauncherUpdate updater = new LauncherUpdate(this);
+
+  private void curtainMenu() {
+    List<String> choices = new ArrayList<>(Arrays.asList("Arlecchino", "Blue-eyed Girl", "Import curtain video"));
+    String saved = getSharedPreferences("curtain", MODE_PRIVATE).getString("uri", null);
+    if (saved != null) choices.add("Imported video · adjust and apply");
+    sheet("Curtain wallpaper", choices, index -> {
+      try {
+        if (index == 0) MainActivity.applyWallpaper(this);
+        else if (index == 1) MainActivity.applyWallpaper(this, BlueCurtainService.class);
+        else if (index == 2) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("video/*"), 702);
+        else VideoWallpaperService.preview(this, Uri.parse(saved));
+      } catch (ActivityNotFoundException e) {
+        Toast.makeText(this, "No app available to open this item", Toast.LENGTH_SHORT).show();
+      }
+    });
+  }
 
   private void settings() {
     List<String> labels =
@@ -1565,7 +1587,7 @@ public final class HomeActivity extends Activity {
                   .show();
               break;
             case 6:
-              MainActivity.applyWallpaper(this);
+              curtainMenu();
               break;
             case 7:
               chooseHome();

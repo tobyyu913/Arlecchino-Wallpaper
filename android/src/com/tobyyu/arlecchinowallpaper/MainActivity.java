@@ -38,9 +38,12 @@ public final class MainActivity extends Activity {
         setContentView(layout);
     }
     static void applyWallpaper(Activity activity) {
+        applyWallpaper(activity, CurtainWallpaperService.class);
+    }
+    static void applyWallpaper(Activity activity, Class<?> service) {
         Intent intent = new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER);
         intent.putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-            new ComponentName(activity, CurtainWallpaperService.class));
+            new ComponentName(activity, service));
         try { activity.startActivity(intent); }
         catch (ActivityNotFoundException error) {
             try { activity.startActivity(new Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)); }
