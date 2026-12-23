@@ -21,7 +21,8 @@ import org.json.*;
 
 /** Independent native launcher. Home, alphabet and search share one app surface. */
 public final class HomeActivity extends Activity {
-  private static final int INK = 0xFFF8F4F1, MUTED = 0xFFCBC2C5, ACCENT = 0xFFF2A2B0;
+  private boolean blueTheme, refreshingTheme;
+  private int INK = 0xFFF8F4F1, MUTED = 0xFFCBC2C5, ACCENT = 0xFFF2A2B0;
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private final Map<String, App> dualApps = new HashMap<>();
@@ -82,6 +83,10 @@ public final class HomeActivity extends Activity {
       new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
           String action = i.getAction();
+          if (Intent.ACTION_WALLPAPER_CHANGED.equals(action)) {
+            refreshWallpaperTheme();
+            return;
+          }
           if (HomeNotifications.CHANGED.equals(action)) {
             if (musicPlayer != null) musicPlayer.refreshArtwork();
             gestureGroups.evictAll();
@@ -187,6 +192,12 @@ public final class HomeActivity extends Activity {
   @Override
   public void onCreate(Bundle state) {
     super.onCreate(state);
+    blueTheme = blueWallpaperActive();
+    if (blueTheme) {
+      INK = 0xFFEAF5FF;
+      MUTED = 0xFFB3D1E3;
+      ACCENT = 0xFF9CD7FF;
+    }
     prefs = getSharedPreferences("home", MODE_PRIVATE);
     QuickSettingsAccessibilityService.recoverIfUnavailable(this);
     if (Build.VERSION.SDK_INT >= 29) {
@@ -222,12 +233,12 @@ public final class HomeActivity extends Activity {
     root.setBackground(
         new GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[] {0x650B080D, 0x300B080D, 0x00000000}));
+            new int[] {blueTheme ? 0x65071120 : 0x650B080D, blueTheme ? 0x30071120 : 0x300B080D, 0x00000000}));
     list = new ListView(this);
     list.setDivider(null);
     list.setVerticalScrollBarEnabled(false);
     list.setClipToPadding(false);
-    list.setSelector(new ColorDrawable(0x264F2934));
+    list.setSelector(new ColorDrawable(blueTheme ? 0x4549637F : 0x264F2934));
     list.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
     homeHeader = new LinearLayout(this);
     homeHeader.setOrientation(LinearLayout.VERTICAL);
@@ -256,7 +267,7 @@ public final class HomeActivity extends Activity {
     this.searchChip = searchChip;
     searchChip.setGravity(Gravity.CENTER_VERTICAL);
     searchChip.setPadding(dp(14), 0, dp(14), 0);
-    searchChip.setBackground(background(0x75201820, 18));
+    searchChip.setBackground(background(blueTheme ? 0x951F324D : 0x75201820, 18));
     searchChip.setOnClickListener(v -> openSearch());
     LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-1, dp(44));
     chipParams.topMargin = dp(4);
@@ -269,7 +280,7 @@ public final class HomeActivity extends Activity {
     clockBlock.addView(date);
     homeHeader.addView(clockBlock);
     homeHeader.addView(searchChip, chipParams);
-    musicPlayer = new MusicPlayerView(this);
+    musicPlayer = new MusicPlayerView(this, blueTheme);
     LinearLayout.LayoutParams musicParams = new LinearLayout.LayoutParams(-1, -2);
     musicParams.leftMargin = -dp(2);
     musicParams.bottomMargin = 0;
@@ -337,7 +348,7 @@ public final class HomeActivity extends Activity {
     search.setTextSize(20);
     search.setSingleLine(true);
     search.setHint("Search apps");
-    search.setBackground(background(0xD51A141C, 20));
+    search.setBackground(background(blueTheme ? 0xE0122035 : 0xD51A141C, 20));
     search.setPadding(dp(18), 0, dp(18), 0);
     search.setVisibility(View.GONE);
     search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
@@ -449,6 +460,7 @@ public final class HomeActivity extends Activity {
     time.addAction(Intent.ACTION_LOCALE_CHANGED);
     register(time);
     register(new IntentFilter(HomeNotifications.CHANGED));
+    register(new IntentFilter(Intent.ACTION_WALLPAPER_CHANGED));
     registered = true;
     getSystemService(LauncherApps.class).registerCallback(profileChanges, ui);
     loadApps();
@@ -472,6 +484,7 @@ public final class HomeActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    refreshWallpaperTheme();
     updater.resume();
     QuickSettingsAccessibilityService.setGestureHome(this);
     QuickSettingsAccessibilityService.setHomeActive(true);
@@ -890,9 +903,9 @@ public final class HomeActivity extends Activity {
     LinearLayout body = new LinearLayout(this);
     body.setOrientation(LinearLayout.VERTICAL);
     body.setPadding(dp(24), dp(18), dp(24), dp(20));
-    body.setBackground(background(0xF51D1720, 24));
+    body.setBackground(background(blueTheme ? 0xF5111D31 : 0xF51D1720, 24));
     View handle = new View(this);
-    handle.setBackground(background(0xFF786570, 3));
+    handle.setBackground(background(blueTheme ? 0xFF7994AF : 0xFF786570, 3));
     LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(dp(32), dp(4));
     hp.gravity = Gravity.CENTER_HORIZONTAL;
     hp.bottomMargin = dp(18);
@@ -1485,6 +1498,22 @@ public final class HomeActivity extends Activity {
 
   private final LauncherUpdate updater = new LauncherUpdate(this);
 
+  private boolean blueWallpaperActive() {
+    try {
+      WallpaperInfo info = WallpaperManager.getInstance(this).getWallpaperInfo();
+      return info != null && info.getComponent().equals(new ComponentName(this, BlueCurtainService.class));
+    } catch (RuntimeException unavailable) {
+      return blueTheme;
+    }
+  }
+
+  private void refreshWallpaperTheme() {
+    if (!dead && !refreshingTheme && blueTheme != blueWallpaperActive()) {
+      refreshingTheme = true;
+      recreate();
+    }
+  }
+
   private void curtainMenu() {
     List<String> choices = new ArrayList<>(Arrays.asList("Arlecchino", "Blue-eyed Girl", "Import curtain video"));
     String saved = getSharedPreferences("curtain", MODE_PRIVATE).getString("uri", null);
@@ -1920,8 +1949,8 @@ public final class HomeActivity extends Activity {
         new GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
             prefs.getBoolean("dim", false)
-                ? new int[] {0xAF0B080D, 0x800B080D, 0x50000000}
-                : new int[] {0x650B080D, 0x300B080D, 0x00000000}));
+                ? new int[] {blueTheme ? 0xAF071120 : 0xAF0B080D, blueTheme ? 0x80071120 : 0x800B080D, 0x50000000}
+                : new int[] {blueTheme ? 0x65071120 : 0x650B080D, blueTheme ? 0x30071120 : 0x300B080D, 0x00000000}));
   }
 
   private void hiddenApps() {
@@ -2320,6 +2349,7 @@ public final class HomeActivity extends Activity {
                 ? (TextView) recycled
                 : text("", row.action == null ? 20 : 16, row.action == null ? INK : MUTED);
         title.setText(row.title);
+        if (blueTheme) title.setTextColor(row.action == null ? ACCENT : MUTED);
         title.setTextSize(row.action == null ? 20 : 16);
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setPadding(appInsetLeft(), dp(row.action == null ? 16 : 10), appInsetRight(), dp(10));
@@ -2363,6 +2393,9 @@ public final class HomeActivity extends Activity {
       name.setTextSize(
           prefs.getInt("textSize", 1) == 0 ? 14 : prefs.getInt("textSize", 1) == 2 ? 19 : 16);
       name.setMaxLines(2);
+      if (blueTheme && (row.app == null || "@outline".equals(iconPackPackage)))
+        icon.setColorFilter(0xFFCCE2F2, PorterDuff.Mode.SRC_IN);
+      else icon.clearColorFilter();
       icon.setVisibility(showIcons ? View.VISIBLE : View.GONE);
       if (row.app == null) {
         icon.setTag(null);
@@ -2621,7 +2654,7 @@ public final class HomeActivity extends Activity {
       float focus = tracking ? (smoothY - trackStart) / trackStep - .5f : selected;
       float handPull = leftEdge ? 0 : Math.max(0, downTrackX - rawX);
       paint.setTextSize(dp(16));
-      paint.setColor(INK);
+      paint.setColor(blueTheme ? 0xFFCCE2F2 : INK);
       float baseline = -(paint.ascent() + paint.descent()) / 2;
       for (int i = 0; i < letters.length(); i++) {
         float distance = i - focus,
@@ -2637,7 +2670,7 @@ public final class HomeActivity extends Activity {
       if (selected >= 0 && strength > .01f) {
         float x = getWidth() - Math.max(dp(30), gestureRight + dp(12)) - (dp(115) + handPull) * strength;
         float y = begin + step * (Math.max(0, Math.min(letters.length() - 1, focus)) + .5f);
-        paint.setColor(0xFFE45776);
+        paint.setColor(blueTheme ? 0xFF416F99 : 0xFFE45776);
         paint.setStyle(Paint.Style.FILL);
         c.drawCircle(x, y, dp(22) * strength, paint);
         paint.clearShadowLayer();

@@ -45,8 +45,11 @@ final class MusicPlayerView extends LinearLayout {
     }
   };
 
-  MusicPlayerView(Context context) {
+  private final int ink;
+  MusicPlayerView(Context context) { this(context, false); }
+  MusicPlayerView(Context context, boolean blue) {
     super(context);
+    ink = blue ? 0xFFEAF5FF : 0xFFF8F4F1;
     manager = context.getSystemService(MediaSessionManager.class);
     listener = new ComponentName(context, HomeNotifications.class);
     setOrientation(HORIZONTAL);
@@ -65,8 +68,8 @@ final class MusicPlayerView extends LinearLayout {
     addView(artwork, artParams);
     LinearLayout words = new LinearLayout(context);
     words.setOrientation(VERTICAL);
-    title = label("", 16, 0xFFF8F4F1);
-    artist = label("", 14, 0xFFEEE7E8);
+    title = label("", 16, ink);
+    artist = label("", 14, blue ? 0xFFB3D1E3 : 0xFFEEE7E8);
     title.setShadowLayer(dp(1.5f), 0, dp(.5f), 0xBF000000);
     artist.setShadowLayer(dp(1.5f), 0, dp(.5f), 0xBF000000);
     title.setOnClickListener(v -> openPlayer());
@@ -289,10 +292,10 @@ final class MusicPlayerView extends LinearLayout {
       Toast.makeText(getContext(), "Open your music app to start listening", Toast.LENGTH_SHORT).show();
     }
   }
-  private static final class TransportIcon extends Drawable {
+  private final class TransportIcon extends Drawable {
     private final int type;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    TransportIcon(int type) { this.type = type; paint.setColor(0xFFF8F4F1); paint.setShadowLayer(1, 0, .5f, 0x99000000); }
+    TransportIcon(int type) { this.type = type; paint.setColor(ink); paint.setShadowLayer(1, 0, .5f, 0x99000000); }
     @Override public void draw(Canvas canvas) {
       Rect bounds = getBounds();
       canvas.save(); canvas.translate(bounds.left, bounds.top); canvas.scale(bounds.width() / 24f, bounds.height() / 24f);
