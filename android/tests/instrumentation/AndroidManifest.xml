@@ -9,4 +9,5 @@
 <instrumentation android:name="com.tobyyu.arlecchinowallpaper.NotificationTests" android:targetPackage="com.tobyyu.arlecchinowallpaper"/>
 <instrumentation android:name="com.tobyyu.arlecchinowallpaper.WidgetTests" android:targetPackage="com.tobyyu.arlecchinowallpaper"/>
 <instrumentation android:name="com.tobyyu.arlecchinowallpaper.WidgetInteractionTests" android:targetPackage="com.tobyyu.arlecchinowallpaper"/>
+<instrumentation android:name="com.tobyyu.arlecchinowallpaper.UpdateTests" android:targetPackage="com.tobyyu.arlecchinowallpaper"/>
 </manifest>

@@ -4,7 +4,7 @@ An independently implemented, minimalist Android launcher with the Arlecchino cu
 
 ## Install and setup
 
-Current source builds **Android 1.92** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.92.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later. The launcher home screen stays in portrait orientation; other apps control their own orientation.
+Current source builds **Android 1.96** with `./scripts/build-android.sh`, producing `outputs/Arlecchino-Home-Android-1.96.apk`. Published APKs are available in [GitHub releases](https://github.com/tobyyu913/Arlecchino-Wallpaper/releases) and may be older than this branch. Requires Android 9 or later. The launcher home screen stays in portrait orientation; other apps control their own orientation.
 
 Reorder favorites from **Arlecchino settings → Reorder favorites**, or long-press a favorite and choose **Reorder favorites**. Drag a handle or use the arrows; changes are saved immediately.
 
@@ -13,7 +13,7 @@ Reorder favorites from **Arlecchino settings → Reorder favorites**, or long-pr
 3. Tap **Make this your home screen** and confirm Arlecchino Home in Android's home-app picker.
 4. Tap **Enable curtain wallpaper** if the wallpaper is not already active, then confirm it in the system wallpaper picker.
 
-Version 1.92 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
+Version 1.96 updates the existing Arlecchino Wallpaper package using the same signing key. The old wallpaper-only APKs remain available in earlier releases. Installing this version does not automatically change the default launcher or grant notification access.
 
 The Duo status glyph uses artwork from [Apple Support's iPhone status icon guide](https://support.apple.com/guide/iphone/learn-the-meaning-of-iphone-status-icons-iphef7bb57dc/ios). The battery arc reflects the live battery percentage. The four lower dots show Android media volume. On mobile data, the upper bars show the data SIM. Choose Dual SIM signal access in launcher settings to enable readings for the lower row. Dim segments indicate unavailable or inactive signal.
 
@@ -23,7 +23,7 @@ The Duo status glyph uses artwork from [Apple Support's iPhone status icon guide
 - Slide along the right alphabet rail to browse all apps at a letter. The star snaps to favorites while held; the gear below Z previews settings and opens them on release. Leaving favorites uses one synchronized slide-and-fade into the selected app group. The rebuilt list stays hidden until the departure completes, including on a quick release.
 - Drag either screen edge to scrub the alphabet. The wave updates on display frames, with one stable track per gesture. During dragging, a filled crimson letter bubble and the selected app group float over a dimmed wallpaper; releasing transitions into the full app list. Tap the star, press Home, or press Back to return to favorites.
 - Use the Home search box or swipe up to search by app name, package, or phonetic spelling. Search starts with recent apps. Chinese phonetic grouping uses Android ICU on Android 10+; Android 9 falls back to character grouping.
-- Tap an app to launch it. Long-press any app for favorite and app-info actions.
+- Tap an app to launch it. Long-press an app to open its pop-up. Choose **Manage app** for favorites, renaming, hiding and other app actions.
 - Tap the clock to open alarms.
 - Long-press the clock or use Arlecchino settings at the end of the app list for setup and appearance controls.
 - Swipe right on an app for its pop-up. Long-press for favorite, rename, hide, info and uninstall actions.
@@ -39,15 +39,15 @@ Enabled by default on the launcher: a small clock above a circular battery ring,
 
 The built-in Duo status display uses artwork from Apple's published iPhone Duo guide. It lives inside the launcher window and does not require root, an accessibility service, or draw-over-other-apps permission. The normal status bar is hidden while this launcher is visible; other apps keep their own normal system bars. Android can temporarily reveal its bar for a top-edge swipe or system alert. This does not replace the lock-screen status bar or system Quick Settings.
 
-Battery, charging, battery-saver, Wi-Fi and cellular readings update while Home is visible. Network/Wi-Fi and Android 13+ basic cellular-state access use normal install-time permissions. No dangerous phone-state or location permission is requested, and no network requests are sent. Android's display-info callback handles 5G NSA branding over LTE where available. The active data SIM is selected when Home resumes. Unknown/unsupported readings stay unavailable rather than inventing a generation. Listeners stop when Home goes into the background.
+Battery, charging, battery-saver, Wi-Fi and cellular readings update while Home is visible. Network/Wi-Fi and Android 13+ basic cellular-state access use normal install-time permissions. No dangerous phone-state or location permission is requested, and the status display sends no network requests. Android's display-info callback handles 5G NSA branding over LTE where available. The active data SIM is selected when Home resumes. Unknown/unsupported readings stay unavailable rather than inventing a generation. Listeners stop when Home goes into the background.
 
 The status column is read-only. The expanded control panel and Shizuku integration were removed in version 1.19. Long-press the status column to open launcher settings. Tap the status display to open Android’s native Quick Settings panel. Android requires Arlecchino’s optional Accessibility Service for that global system action. The same service handles the full-screen navigation strips described below. It receives foreground package changes only to avoid covering the keyboard; it cannot read window contents or typed text.
 
 ## Android navigation gestures
 
-**Arlecchino full-screen gestures** are on by default. On Home, swipe up from the bottom edge for Home or hold for 220 ms for Recents. In other apps, the launcher shows its gesture strip only while the system navigation bar is visible. Swipe up for Home or hold for Recents. Swipe inward from either side for Back. Arlecchino's Accessibility Service watches narrow touch strips and does not read window contents. On Xiaomi/HyperOS it keeps the system in Gestures mode and provides its own actions in other apps as well as Home. The bottom strip pauses while a keyboard is open and returns after it closes; the side strips remain available. The alphabet rail remains visible just inside the narrow edge strips.
+**Arlecchino full-screen gestures** are on by default. On Home, swipe up from the bottom edge for Home or hold for 220 ms for Recents. In other apps, the launcher shows its gesture strip while the system navigation bar or keyboard is visible. Swipe up for Home or hold for Recents. Swipe inward from either side for Back. Arlecchino's Accessibility Service watches narrow touch strips and does not read window contents. On Xiaomi/HyperOS it keeps the system in Gestures mode and provides its own actions in other apps as well as Home. With the keyboard open, start Home and Recents swipes at the very bottom of the screen. The strip narrows to 5 dp to keep the bottom keys accessible. The alphabet rail remains visible just inside the narrow edge strips.
 
-Enable **Arlecchino system actions** in Android Accessibility settings when prompted. To track the system navigation bar in other apps, grant the diagnostic permission over ADB with `adb shell pm grant com.tobyyu.arlecchinowallpaper android.permission.DUMP`. The launcher inspects system window visibility locally and does not read or store app contents. Without that permission, the launcher keeps its bottom strip hidden outside Home. To keep HyperOS's three-button bar hidden, grant the optional `WRITE_SECURE_SETTINGS` permission once over ADB (no root): `adb shell pm grant com.tobyyu.arlecchinowallpaper android.permission.WRITE_SECURE_SETTINGS`. While the gesture option and Accessibility Service are on, a persistent Android job rechecks navigation about once an hour and reapplies the gesture mode if HyperOS resets it. Android may defer the check during battery-saving periods. Arlecchino saves the previous navigation values and restores them when the setting is turned off or the service is disabled. If the service is force-stopped, restore navigation with `adb shell settings put secure navigation_mode 0` and `adb shell settings put global force_fsg_nav_bar 0`, then reopen Arlecchino. The service sees only foreground package changes needed to avoid covering the keyboard; it does not read screen contents or typed text.
+Enable **Arlecchino system actions** in Android Accessibility settings when prompted. To track the system navigation bar in other apps, grant the diagnostic permission over ADB with `adb shell pm grant com.tobyyu.arlecchinowallpaper android.permission.DUMP`. The launcher inspects system window visibility locally and does not read or store app contents. Without that permission, keyboard and navigation bar detection may be unavailable outside Home. To keep HyperOS's three-button bar hidden, grant the optional `WRITE_SECURE_SETTINGS` permission once over ADB (no root): `adb shell pm grant com.tobyyu.arlecchinowallpaper android.permission.WRITE_SECURE_SETTINGS`. While the gesture option and Accessibility Service are on, a persistent Android job rechecks navigation about once an hour and reapplies the gesture mode if HyperOS resets it. Android may defer the check during battery-saving periods. Arlecchino saves the previous navigation values and restores them when the setting is turned off or the service is disabled. If the service is force-stopped, restore navigation with `adb shell settings put secure navigation_mode 0` and `adb shell settings put global force_fsg_nav_bar 0`, then reopen Arlecchino. The service sees only foreground package changes needed to avoid covering the keyboard; it does not read screen contents or typed text.
 
 Xiaomi documents native gesture navigation as swipe up for Home, swipe up and pause for Recents, side swipe for Back, and horizontal swipe along the bottom for app switching. Arlecchino invokes Android's Home/Recents/Back actions from its strips across Home and other apps. It does not currently implement Xiaomi's horizontal quick-switch between recent apps. See [Xiaomi's full-screen gesture guide](https://www.mi.com/global/support/article/KA-33137/) and [Niagara's explanation of system gesture restrictions](https://help.niagaralauncher.app/article/7-gesture-navigation).
 
@@ -71,13 +71,13 @@ The favorites view uses a transparent, artwork-led media row rather than a perma
 
 The layout was checked against Niagara's built-in player on the same Xiaomi phone: 88 dp artwork at the left, title and artist alongside it, and previous/play-pause/next underneath with a larger outlined play button. The earlier heading, background, idle text and progress bar have been removed. Tapping the artwork or track opens the session's player screen when supplied by the media app.
 
-Use **Arlecchino settings → Music player** to show/hide the adaptive row or open notification-access settings. Access uses the same optional listener as notification previews and is never granted automatically on your phone. No storage, audio recording or internet permission is added. Track details and artwork remain in memory. Controls follow each session's supported actions, and listeners reconnect on returning Home.
+Use **Arlecchino settings → Music player** to show/hide the adaptive row or open notification-access settings. Access uses the same optional listener as notification previews and is never granted automatically on your phone. The player requires no storage or audio recording permission. Track details and artwork remain in memory. Controls follow each session's supported actions, and listeners reconnect on returning Home.
 
 ## Optional notification previews
 
 Use **Arlecchino settings → Notification previews & replies** to read the explanation and open Android's notification-access settings. Access is off until the user explicitly enables it. With access, the latest available notification appears beneath its app; tapping it opens the notification action. App pop-ups can dismiss it or invoke an available direct-reply action. No message is sent until the user explicitly submits a reply.
 
-Preview contents stay in process memory, are cleared when the listener disconnects, and are not written to disk or sent anywhere. This permission can expose message contents, so it is optional. The app has no internet permission. Notification access was not enabled automatically during testing, and real notification preview rendering has not yet been tested.
+Preview contents stay in process memory, are cleared when the listener disconnects, and are not written to disk or sent anywhere. This permission can expose message contents, so it is optional. The updater sends no notification data. Notification access was not enabled automatically during testing, and real notification preview rendering has not yet been tested.
 
 ## Wallpaper
 
@@ -93,7 +93,7 @@ Install JDK 17, Android SDK platform 35, and build-tools 34.0.0, then run:
 ./scripts/build-android.sh
 ```
 
-The script uses Android SDK tools directly without Gradle. The launcher makes no runtime internet requests. Set `ANDROID_HOME` for another SDK path, `JAVA_HOME` for JDK 17, or `ANDROID_BUILD_TOOLS` / `ANDROID_PLATFORM_JAR` to override SDK versions.
+The script uses Android SDK tools directly without Gradle. The launcher connects to GitHub only for user-initiated updates. Set `ANDROID_HOME` for another SDK path, `JAVA_HOME` for JDK 17, or `ANDROID_BUILD_TOOLS` / `ANDROID_PLATFORM_JAR` to override SDK versions.
 
 A private signing key is generated in ignored `work/android-signing/` on the first build. Back that directory up privately; do not publish it. Compatible updates must use the same signing key. A build with a different key cannot update an existing installation without uninstalling it.
 
@@ -115,3 +115,10 @@ The Duo clock and battery number use [Nunito](https://github.com/google/fonts/tr
 When HyperOS exposes both copies, tap the shared app icon and choose **Original** or **Dual app**. Arlecchino requests the selected profile directly without Shizuku. Both choices were tested with WeChat on a Xiaomi 17 Pro Max. Other HyperOS versions may handle profile selection differently.
 
 In Favorites, notifications from both copies appear under the same icon, newest first. Tap a preview to use the notification’s own action, or tap **More** for details, dismissal and supported replies. Tapping the app icon still opens the profile chooser.
+
+
+### Updating Arlecchino Home
+
+Install 1.96 or later once from GitHub. At the bottom of the app list, open **Arlecchino settings → Check for updates**. This downloads a newer stable launcher APK from GitHub and checks the package name, signing certificate and Android version code. Choose **Install** and confirm in Android. On first use, Android may ask you to allow installs from Arlecchino Home. You can revoke that permission afterwards.
+
+The updater does not run on a schedule or install silently. It ignores Mac and standalone Duo releases.

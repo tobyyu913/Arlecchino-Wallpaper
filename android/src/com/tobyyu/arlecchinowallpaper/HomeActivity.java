@@ -312,7 +312,7 @@ public final class HomeActivity extends Activity {
         return true;
       }
       Row row = rows.get(index);
-      if (row.app != null) appMenu(row.app);
+      if (row.app != null) appPopup(row.app);
       else if (row.folder != null) folderMenu(row.folder);
       else settings();
       return true;
@@ -355,10 +355,13 @@ public final class HomeActivity extends Activity {
       private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
       @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float width = dp(34), height = dp(4);
-        float cx = getWidth() / 2f, cy = getHeight() - dp(9);
-        paint.setColor(0xFFF8F4F1);
-        paint.setAlpha(Math.round(220 * getAlpha()));
+        WindowInsets bars = getRootWindowInsets();
+        if (Build.VERSION.SDK_INT >= 30 && bars != null
+            && bars.isVisible(WindowInsets.Type.navigationBars())) return;
+        float density = getResources().getDisplayMetrics().density;
+        float width = 128 * density, height = 4.5f * density;
+        float cx = getWidth() / 2f, cy = getHeight() - 9.5f * density;
+        paint.setColor(Color.WHITE);
         canvas.drawRoundRect(cx - width / 2, cy - height / 2, cx + width / 2,
             cy + height / 2, height / 2, height / 2, paint);
       }
@@ -389,6 +392,7 @@ public final class HomeActivity extends Activity {
       return false;
     });
     root.setOnApplyWindowInsetsListener((v, insets) -> {
+      navigationHandle.invalidate();
       int ime = 0;
       if (Build.VERSION.SDK_INT >= 30) {
         Insets bars =
@@ -468,6 +472,7 @@ public final class HomeActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    updater.resume();
     QuickSettingsAccessibilityService.setGestureHome(this);
     QuickSettingsAccessibilityService.setHomeActive(true);
     ui.postDelayed(() -> {
@@ -939,7 +944,6 @@ public final class HomeActivity extends Activity {
             Arrays.asList(
                 pinned ? "Remove from favorites" : "Add to favorites",
                 "Edit favorites",
-                "App pop-up",
                 "Rename",
                 "Hide app",
                 "App info",
@@ -966,9 +970,6 @@ public final class HomeActivity extends Activity {
               break;
             case "Edit favorites":
               chooseFavorites();
-              break;
-            case "App pop-up":
-              appPopup(a);
               break;
             case "Rename":
               renameApp(a);
@@ -1185,6 +1186,8 @@ public final class HomeActivity extends Activity {
     }
     labels.add("Open " + label(a));
     actions.add(() -> launch(a));
+    labels.add("Manage app");
+    actions.add(() -> appMenu(a));
     labels.add("App info");
     actions.add(() ->
         appDetails(a));
@@ -1475,6 +1478,8 @@ public final class HomeActivity extends Activity {
     }
   }
 
+  private final LauncherUpdate updater = new LauncherUpdate(this);
+
   private void settings() {
     List<String> labels =
         Arrays.asList(
@@ -1494,12 +1499,16 @@ public final class HomeActivity extends Activity {
             "Clock & home layout",
             "Arlecchino full-screen gestures: " + (prefs.getBoolean("fullScreenControls", true) ? "on" : "off"),
             "Dual SIM signal access",
-            "Reorder favorites");
+            "Reorder favorites",
+            "Check for updates");
     sheet(
         "Arlecchino settings",
         labels,
         n -> {
           switch (n) {
+            case 17:
+              updater.check();
+              break;
             case 16:
               reorderFavoritesDialog();
               break;

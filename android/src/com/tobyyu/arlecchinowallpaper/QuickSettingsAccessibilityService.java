@@ -34,7 +34,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
   private String foregroundPackage = "";
   private volatile boolean homeActive;
   private boolean overlayReady;
-  private boolean bottomArmed;
+  private boolean bottomArmed, keyboardStrip;
   private GestureStrip bottomStrip;
   private boolean systemNavigationVisible;
   private Boolean systemKeyboardVisible;
@@ -61,11 +61,12 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
 
   static boolean isConnected() { return connected != null; }
   static boolean isBottomArmed() { return connected != null && connected.bottomArmed; }
-  private void setBottomArmed(boolean armed) {
+  private void setBottomArmed(boolean armed, boolean keyboard) {
+    keyboardStrip = keyboard;
     bottomArmed = armed;
     if (bottomStrip != null && windows != null && bottomStrip.isAttachedToWindow()) {
       WindowManager.LayoutParams p = (WindowManager.LayoutParams) bottomStrip.getLayoutParams();
-      p.height = Math.round((armed ? 12 : 5) * getResources().getDisplayMetrics().density);
+      p.height = Math.round((armed && !keyboard ? 12 : 5) * getResources().getDisplayMetrics().density);
       try { windows.updateViewLayout(bottomStrip, p); } catch (RuntimeException ignored) {}
       bottomStrip.invalidate();
     }
@@ -141,7 +142,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
     if (service != null) {
       service.homeActive = active;
       service.foregroundPackage = active ? HOME : "";
-      if (active && service.bottomArmed) service.setBottomArmed(false);
+      if (active && service.bottomArmed) service.setBottomArmed(false, false);
       service.updateStrips();
     }
   }
@@ -297,11 +298,11 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
     boolean keyboard = systemKeyboardVisible != null ? systemKeyboardVisible
         : foregroundPackage.toLowerCase(java.util.Locale.ROOT).contains("inputmethod")
             || foregroundPackage.toLowerCase(java.util.Locale.ROOT).contains("keyboard");
-    boolean armed = !home && !locked && !keyboard && systemNavigationVisible;
-    if (bottomArmed != armed) setBottomArmed(armed);
+    boolean armed = !home && !locked && (keyboard || systemNavigationVisible);
+    if (bottomArmed != armed || keyboardStrip != keyboard) setBottomArmed(armed, keyboard);
     for (View strip : strips) {
       Kind kind = (Kind) strip.getTag();
-      boolean visible = !forwarding && !locked && (kind == Kind.BOTTOM ? !keyboard && (home || systemNavigationVisible) : (!home || keyboard));
+      boolean visible = !forwarding && !locked && (kind == Kind.BOTTOM ? (home || armed) : (!home || keyboard));
       strip.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
   }
@@ -403,9 +404,6 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
     private boolean tracking, tapCandidate;
     private int downGeneration;
     private final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
-    private float feedbackProgress;
-    private final android.graphics.Paint handlePaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-
     GestureStrip(Kind kind) {
       super(QuickSettingsAccessibilityService.this);
       this.kind = kind;
@@ -414,17 +412,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
       setOnTouchListener((v, event) -> onGesture(event));
     }
 
-    @Override protected void onDraw(android.graphics.Canvas canvas) {
-      super.onDraw(canvas);
-      if (kind != Kind.BOTTOM || !bottomArmed) return;
-      float d = getResources().getDisplayMetrics().density;
-      handlePaint.setColor(0xDDFFFFFF);
-      float cx = getWidth() / 2f, bottom = getHeight() - 3 * d;
-      float half = (54 + 8 * feedbackProgress) * d;
-      bottom -= 3 * d * feedbackProgress;
-      canvas.drawRoundRect(cx - half, bottom - 4 * d, cx + half, bottom, 2 * d, 2 * d, handlePaint);
-    }
-
+    // HyperOS paints the navigation handle. This window only receives gestures.
     private boolean onGesture(MotionEvent event) {
       int action = event.getActionMasked();
       if (action == MotionEvent.ACTION_DOWN) {
@@ -439,14 +427,11 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
         tapCandidate = false;
       if (action == MotionEvent.ACTION_MOVE && kind == Kind.BOTTOM) {
         float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
-        feedbackProgress = Math.max(0, Math.min(1, -dy / (100 * getResources().getDisplayMetrics().density)));
-        if (bottomArmed) invalidate();
         HomeActivity home = gestureHome.get();
         if (homeActive && home != null) home.followBottomGesture(dx, dy);
       }
       if (action == MotionEvent.ACTION_UP) {
         tracking = false;
-        feedbackProgress = 0; invalidate();
         HomeActivity home = gestureHome.get();
         if (home != null) home.finishBottomGesture();
         float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
@@ -461,7 +446,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
         else if (kind == Kind.RIGHT && dx < -threshold && Math.abs(dx) > Math.abs(dy) * 1.2f)
           performSystemAction(GLOBAL_ACTION_BACK);
         else if (kind == Kind.BOTTOM && dy < -threshold && Math.abs(dy) > Math.abs(dx) * 1.1f) {
-          if (homeActive || systemNavigationVisible)
+          if (homeActive || bottomArmed)
             performSystemAction(held >= 220 ? GLOBAL_ACTION_RECENTS : GLOBAL_ACTION_HOME);
         }
         else if (kind == Kind.BOTTOM && homeActive
@@ -470,7 +455,7 @@ public final class QuickSettingsAccessibilityService extends AccessibilityServic
         return true;
       }
       if (action == MotionEvent.ACTION_CANCEL) {
-        tracking = false; feedbackProgress = 0; invalidate();
+        tracking = false;
         HomeActivity home = gestureHome.get();
         if (home != null) home.finishBottomGesture();
       }
